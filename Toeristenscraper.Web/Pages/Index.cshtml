@@ -1,10 +1,152 @@
 ﻿@page
 @model IndexModel
+@using Toeristenscraper.Analytics.Models
 @{
-    ViewData["Title"] = "Home page";
+    ViewData["Title"] = "Marktinzichten";
 }
 
-<div class="text-center">
-    <h1 class="display-4">Welcome</h1>
-    <p>Learn about <a href="https://learn.microsoft.com/aspnet/core">building Web apps with ASP.NET Core</a>.</p>
+@if (!Model.HasData)
+{
+    <p>Er is nog geen data beschikbaar.</p>
+    return;
+}
+
+<form method="get" class="bg-light border rounded p-3 mb-4">
+    <div class="row g-3">
+        <div class="col-md-4">
+            <label class="form-label small text-muted">Gebiedsniveau</label>
+            <select class="form-select" asp-for="Filter.RegionLevel" asp-items="Html.GetEnumSelectList<RegionLevel>()"
+                    onchange="this.form.elements['Filter.RegionName'].value = ''; this.form.submit();"></select>
+        </div>
+        <div class="col-md-4">
+            <label class="form-label small text-muted">Gebiedsnaam</label>
+            <select class="form-select" asp-for="Filter.RegionName" asp-items="new SelectList(Model.RegionNames)">
+                <option value="">Alle gebieden</option>
+            </select>
+        </div>
+        <div class="col-md-4">
+            <label class="form-label small text-muted">Opdelen per</label>
+            <select class="form-select" asp-for="Filter.GroupByRegionLevel" asp-items="Model.GroupByOptions"></select>
+        </div>
+
+        <div class="col-md-4">
+            <label class="form-label small text-muted">Van</label>
+            <input type="date" class="form-control" name="Filter.FromDate" value="@Model.Filter.FromDate.ToString("yyyy-MM-dd")"
+                   min="@Model.FirstScrapingDate.ToString("yyyy-MM-dd")" max="@Model.LatestScrapingDate.ToString("yyyy-MM-dd")" />
+        </div>
+        <div class="col-md-4">
+            <label class="form-label small text-muted">Tot en met</label>
+            <input type="date" class="form-control" name="Filter.ToDate" value="@Model.Filter.ToDate.ToString("yyyy-MM-dd")"
+                   min="@Model.FirstScrapingDate.ToString("yyyy-MM-dd")" max="@Model.LatestScrapingDate.ToString("yyyy-MM-dd")" />
+        </div>
+        <div class="col-md-4">
+            <label class="form-label small text-muted">Platform</label>
+            <select class="form-select" asp-for="Filter.PlatformId" asp-items='new SelectList(Model.Platforms, "PlatformId", "PlatformName")'></select>
+        </div>
+    </div>
+    <div class="text-end mt-3">
+        <button type="submit" class="btn btn-primary">Bereken</button>
+    </div>
+</form>
+
+<div class="mb-4">
+    <div class="display-6">@Model.FormatRate(Model.Total!.OccupancyRate)</div>
+    <div class="text-muted">gemiddelde bezettingsgraad van @Model.Total.AccommodationCount accommodaties</div>
+    <div class="text-muted small">gemiddeld @Model.Total.AverageObservedDays?.ToString("0.0") geobserveerde dagen per accommodatie</div>
 </div>
+
+<div class="row g-4">
+    <div class="col-lg-7">
+        <h2 class="h5">Per gebied</h2>
+        <table class="table table-sm">
+            <thead>
+                <tr>
+                    <th>Gebied</th>
+                    <th class="text-end">Accommodaties</th>
+                    <th class="text-end">Bezettingsgraad</th>
+                </tr>
+            </thead>
+            <tbody id="regionRows">
+                @foreach (var region in Model.PerRegion)
+                {
+                    <tr>
+                        <td>@region.RegionName</td>
+                        <td class="text-end">@region.AccommodationCount</td>
+                        <td class="text-end">@Model.FormatRate(region.OccupancyRate)</td>
+                    </tr>
+                }
+            </tbody>
+            <tfoot>
+                <tr class="fw-semibold">
+                    <td colspan="2">Totaal</td>
+                    <td class="text-end">@Model.Total.AccommodationCount</td>
+                    <td class="text-end">@Model.FormatRate(Model.Total.OccupancyRate)</td>
+                </tr>
+            </tfoot>
+        </table>
+        <div id="regionPager" class="d-flex justify-content-between align-items-center">
+            <button type="button" id="regionPrev" class="btn btn-outline-secondary btn-sm">&lsaquo; Vorige</button>
+            <span id="regionPageText" class="small text-muted"></span>
+            <button type="button" id="regionNext" class="btn btn-outline-secondary btn-sm">Volgende &rsaquo;</button>
+        </div>
+    </div>
+
+    <div class="col-lg-5">
+        <h2 class="h5">Per maand</h2>
+        <table class="table table-sm">
+            <thead>
+                <tr>
+                    <th>Maand</th>
+                    <th class="text-end">Accommodaties</th>
+                    <th class="text-end">Bezettingsgraad</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var month in Model.PerMonth)
+                {
+                    <tr>
+                        <td>@Model.FormatMonth(month.Year, month.Month)</td>
+                        <td class="text-end">@month.AccommodationCount</td>
+                        <td class="text-end">@Model.FormatRate(month.OccupancyRate)</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<p class="small fw-bold mt-4">
+    Gebaseerd op scrapedagen @Model.FormatDate(Model.Metadata!.FirstScrapingDate) t/m @Model.FormatDate(Model.Metadata.LastScrapingDate).
+    Berekend op @Model.FormatDateTime(Model.Metadata.CalculatedAt), applicatieversie @Model.Metadata.ApplicationVersion.
+</p>
+
+@section Scripts {
+    <script>
+        // toont de regels per gebied in pagina's van 10, alleen in de browser
+        const pageSize = 10;
+        const rows = document.querySelectorAll('#regionRows tr');
+        const pageCount = Math.ceil(rows.length / pageSize);
+        let currentPage = 1;
+
+        function showPage(page) {
+            currentPage = page;
+            for (let i = 0; i < rows.length; i++) {
+                const onPage = i >= (page - 1) * pageSize && i < page * pageSize;
+                rows[i].style.display = onPage ? '' : 'none';
+            }
+            document.getElementById('regionPageText').textContent =
+                'Pagina ' + page + ' van ' + pageCount + ' (' + rows.length + ' regels)';
+            document.getElementById('regionPrev').disabled = page === 1;
+            document.getElementById('regionNext').disabled = page === pageCount;
+        }
+
+        document.getElementById('regionPrev').addEventListener('click', function () { showPage(currentPage - 1); });
+        document.getElementById('regionNext').addEventListener('click', function () { showPage(currentPage + 1); });
+
+        if (pageCount <= 1) {
+            document.getElementById('regionPager').classList.add('d-none'); // 20 regels of minder: geen knoppen
+        } else {
+            showPage(1);
+        }
+    </script>
+}

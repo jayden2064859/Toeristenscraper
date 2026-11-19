@@ -1,13 +1,35 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Text;
+﻿using System.Reflection;
+using Toeristenscraper.Analytics.DTOs;
 
 namespace Toeristenscraper.Analytics.Models
 {
-    // record klasse voor de herleidbaarheid van alle berekende inzichten 
-    // filter: de gebruikte filters voor het inzicht
-    // first- en lastScrapingDate: de range van datums binnen het berekende inzicht
-    // calculatedAt: wanneer het inzicht berekend is
-    // applicationVersion: de versie van de applicatie waarop het inzicht berekend is (Git versie)
-    public record InsightMetadata(InsightFilter filter, DateOnly? firstScrapingDate, DateOnly? lastScrapingDate, DateTime calculatedAt, string applicationVersion);
+    // herleidbaarheid van een inzicht: het gebruikte filter, de gebruikte scrapedagen, het tijdstip van berekenen en de applicatieversie
+    public class InsightMetadata
+    {
+        public InsightMetadata(InsightFilter filter, List<AccommodationDayCountDTO> dayCounts)
+        {
+            Filter = filter;
+            CalculatedAt = DateTime.Now;
+
+            if (dayCounts.Count > 0)
+            {
+                FirstScrapingDate = dayCounts.Min(d => d.FirstScrapingDate);
+                LastScrapingDate = dayCounts.Max(d => d.LastScrapingDate);
+            }
+
+            AssemblyInformationalVersionAttribute? applicationVersion =  typeof(InsightMetadata).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>();
+            if (applicationVersion != null)
+            {
+                ApplicationVersion = applicationVersion.InformationalVersion;
+            }
+        }
+
+        public InsightFilter Filter { get; set; }
+        public DateOnly? FirstScrapingDate { get; set; } = null;
+        public DateOnly? LastScrapingDate { get; set; } = null;
+        public DateTime CalculatedAt { get; set; }
+        public string? ApplicationVersion { get; set; } = "Onbekend";
+
+
+    }
 }
