@@ -91,7 +91,7 @@ namespace Toeristenscraper.Scraper.Orchestration
                 foreach (ScrapeArea area in options.Value.Areas)
                 {
                     // method uit TileAlgorithm.cs aanroepen die de discovery (inclusief tegelsplitsing) van accommodaties uitvoert
-                    var (accommodations, areaFailedTiles) = await tileAlgorithm.DiscoverAsync(source, area, source.MaxDepth, ct);
+                    var (accommodations, areaFailedTiles, areaMaxDepthTiles) = await tileAlgorithm.DiscoverAsync(source, area, source.MaxDepth, ct);
                     
                     // resultaten per gebied worden toegevoegd aan de platformresults lijst
                     platformResults.AddRange(accommodations);
@@ -102,6 +102,11 @@ namespace Toeristenscraper.Scraper.Orchestration
                     foreach (Tile failedTile in areaFailedTiles)
                     {
                         platformStats.FailedTileNames.Add(area.Name + "/" + failedTile.Name);
+                    }
+
+                    foreach (Tile maxDepthTile in areaMaxDepthTiles)
+                    {
+                        platformStats.MaxDepthTileNames.Add(area.Name + "/" + maxDepthTile.Name);
                     }
                 }
 

@@ -18,7 +18,7 @@
                     {
                         failedPlatforms += 1;
                     }
-                    if (platform.FailedTilesCount > 0)
+                    if (platform.FailedTilesCount > 0 || platform.MaxDepthTileNames.Count > 0)
                     {
                         errorOccurred = true;
                     }
@@ -31,7 +31,7 @@
                 }
                 if (failedPlatforms > 0 || errorOccurred)
                 {
-                    // een scrape-run wordt als PartiallyFailed gezien als er minstens 1 platform gestopt is, of wanneer er minstens 1 gehele tegel tijdens discovery mislukt is
+                    // een scrape-run wordt als PartiallyFailed gezien als er minstens 1 platform gestopt is,  wanneer er minstens 1 gehele tegel tijdens discovery mislukt is, of wanneer tijdens discovery minstens 1 tegel op maximale diepte is gekomen (en dus niet volledig is doorzocht)
                     return "PartiallyFailed";
                 }
                 // een scrape-run is succeeded wanneer er geen platforms gestopt zijn en geen individuele tegels mislukt zijn tijdens discovery. Losse listings mogen falen, die worden individueel overgeslagen en wordt afgehandeld met Polly.
@@ -54,9 +54,11 @@
                 logger.LogInformation("Scrape-run {RunId} completed: {Status} (duration {Duration:hh\\:mm\\:ss})", RunId, Status, Duration);
             }
 
-            // gestopte platforms en mislukte tegels worden afgeleid uit de stats per platform
+            // gestopte platforms, mislukte tegels en tegels op max depth worden afgeleid uit de stats per platform
             List<string> stoppedPlatforms = new List<string>();
             List<string> failedTiles = new List<string>();
+            List<string> maxDepthTiles = new List<string>();
+            
             foreach (PlatformRunStats platform in Platforms)
             {
                 if (platform.Stopped)
@@ -67,6 +69,10 @@
                 {
                     failedTiles.Add(platform.PlatformName + "/" + tileName);
                 }
+                foreach (string tileName in platform.MaxDepthTileNames)
+                {
+                    maxDepthTiles.Add(platform.PlatformName + "/" + tileName);
+                }
             }
 
             string stopped = "None";
@@ -74,12 +80,17 @@
             {
                 stopped = string.Join(", ", stoppedPlatforms);
             }
-            string tiles = "None";
+            string failedTilesStr = "None";
             if (failedTiles.Count > 0)
             {
-                tiles = string.Join(", ", failedTiles);
+                failedTilesStr = string.Join(", ", failedTiles);
             }
-            logger.LogInformation("Stopped platforms: {Stopped}, Failed tiles: {FailedTiles}", stopped, tiles);
+            string maxDepthTilesStr = "None";
+            if (maxDepthTiles.Count > 0)
+            {
+                maxDepthTilesStr = string.Join(", ", maxDepthTiles);
+            }
+            logger.LogInformation("Stopped platforms: {Stopped}, Failed tiles: {FailedTiles}, Incomplete tiles (max depth): {MaxDepthTiles}", stopped, failedTilesStr, maxDepthTilesStr);
         }
     }
 }

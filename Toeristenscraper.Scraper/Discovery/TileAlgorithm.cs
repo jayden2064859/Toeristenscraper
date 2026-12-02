@@ -18,11 +18,11 @@ namespace Toeristenscraper.Scraper.Discovery
     // 4) Deze opgesplitste tiles worden vervolgens op dezelfde manier apart gescraped. Een tegel stopt met verder opsplitsen in een van deze 2 scenario's:
     //    a) het aantal resultaten is onder de max limiet, waardoor er geen reden is om verder op te splitsen, of
     //    b) maximaal ingestelde diepte van opsplitsing is bereikt (zodat een tegel niet oneindig op kan splitsen waardoor de scraper vastloopt)
+    //       wanneer maximale diepte is bereikt, wordt de volledige resultatenset alsnog opgehaald voor die tegel, maar wordt de tegel niet verder opgesplitst (en wordt vervolgens als onvolledig gemeld)
 
-    
     public class TileAlgorithm(ILogger<TileAlgorithm> logger) 
     {
-        public async Task<(IReadOnlyList<DiscoveredAccommodation>, List<Tile>)> DiscoverAsync(IAccommodationSource source, ScrapeArea area, int maxDepth, CancellationToken ct)
+        public async Task<(IReadOnlyList<DiscoveredAccommodation>, List<Tile>, List<Tile>)> DiscoverAsync(IAccommodationSource source, ScrapeArea area, int maxDepth, CancellationToken ct)
         {
             List<DiscoveredAccommodation> foundAccommodations = new List<DiscoveredAccommodation>();
 
@@ -32,6 +32,7 @@ namespace Toeristenscraper.Scraper.Discovery
             // eerste tile die doorzocht wordt is de volledige bounding-box, ongesplitst
             queue.Enqueue(new Tile(area.NeLat, area.NeLng, area.SwLat, area.SwLng, "T", 0));
             var failedTiles = new List<Tile>();
+            var maxDepthTiles = new List<Tile>(); // lijst van tegels die niet verder opgesplitst worden (maxDepth bereikt), maar waarvan wel de volledige resultatenlijst opgehaald moet worden
 
             while (queue.Count > 0)
             {
@@ -96,11 +97,13 @@ namespace Toeristenscraper.Scraper.Discovery
                 }
                 else // wanneer een tegel nog steeds de resultatenlimiet bereikt en op maximale depth zit. 
                 {
-                    logger.LogWarning("Tile {Area}/{TileName} at max depth ({MaxDepth}) still exceeding total results limit", area.Name, tile.Name, tile.Depth);
+                    logger.LogWarning("{Platform}: Tile {Area}/{TileName} at max depth ({MaxDepth}) still exceeding total results limit, {Count} listings received", source.PlatformName, area.Name, tile.Name, tile.Depth, result.Accommodations.Count());
+                    foundAccommodations.AddRange(result.Accommodations);
+                    maxDepthTiles.Add(tile); 
                 }
             }
 
-            return (foundAccommodations, failedTiles);
+            return (foundAccommodations, failedTiles, maxDepthTiles);
         }
 
 

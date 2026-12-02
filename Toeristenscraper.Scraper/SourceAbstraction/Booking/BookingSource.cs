@@ -8,7 +8,8 @@ using Toeristenscraper.Scraper.SourceAbstraction.Booking.HttpServices;
 
 namespace Toeristenscraper.Scraper.SourceAbstraction.Booking
 {
-    // implementeert IAccommodationSource: eerst pagina 1, bij >1000 resultaten meteen “limiet bereikt”, anders de overige pagina’s ophalen via offset
+    // implementeert IAccommodationSource: eerst pagina 1, bij >1000 resultaten "limiet bereikt" zodat de tegel gesplitst wordt.
+    // op maximale diepte, of bij minder dan 1000 resultaten, worden de overige pagina's opgehaald via offset (maximaal 1000 resultaten)
     public class BookingSource(FullSearch fullSearch, AvailabilityCalendar availabilityCalendar,
                                 HTML html, IOptions<ScraperOptions> options, ILogger<BookingSource> logger) : IAccommodationSource
     {
@@ -44,8 +45,10 @@ namespace Toeristenscraper.Scraper.SourceAbstraction.Booking
             var firstPage = FullSearchParser.Parse(firstDoc);
 
             // LimitReached wordt op true gezet wanneer een response de limiet van accommodatie-listings heeft bereikt
-            // wanneer true, wordt het zoekgebied opgesplitst en apart doorzocht.
-            if (firstPage.NbResultsTotal > FullSearch.MaxResults)
+            // wanneer true, wordt het zoekgebied opgesplitst en apart doorzocht (zolang de maximale depth nog niet bereikt is)
+            bool limitReached = firstPage.NbResultsTotal > FullSearch.MaxResults;
+
+            if (limitReached && tile.Depth < MaxDepth)
             {
                 return new TileSearchResult(new List<DiscoveredAccommodation>(), LimitReached: true);
             }
@@ -55,7 +58,9 @@ namespace Toeristenscraper.Scraper.SourceAbstraction.Booking
 
             // volgende pagina's ophalen: offset 100, 200, etc tot alle resultaten binnen zijn
             int offset = FullSearch.PageSize;
-            while (offset < firstPage.NbResultsTotal)
+            int maxOffset = FullSearch.MaxResults - FullSearch.PageSize; // Booking.com geeft een maximum van 1000 resultaten terug, dus offset mag niet hoger dan 900 zijn (100 per offset)
+           
+            while (offset < firstPage.NbResultsTotal && offset <= maxOffset)
             {
                 using JsonDocument doc = await fullSearch.GetPageAsync(tile, offset, ct);
                 FullSearchPage page = FullSearchParser.Parse(doc);
@@ -75,7 +80,7 @@ namespace Toeristenscraper.Scraper.SourceAbstraction.Booking
 
             logger.LogDebug("Booking.com: tile {TileName}: nbResultsTotal = {Total}, retrieved = {Count}",
             tile.Name, firstPage.NbResultsTotal, allAccommodations.Count);
-            return new TileSearchResult(allAccommodations, LimitReached: false);
+            return new TileSearchResult(allAccommodations, LimitReached: limitReached);
         }
 
         public async Task<IReadOnlyList<Availability>> GetAvailabilityAsync(DiscoveredAccommodation listing, CancellationToken ct)

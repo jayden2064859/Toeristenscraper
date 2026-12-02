@@ -14,6 +14,7 @@ namespace Toeristenscraper.Scraper.Reporting
         public int FailedListingsCount { get; set; }
         public int CooldownCount { get; set; }
         public List<string> FailedTileNames { get; set; } = new List<string>();
+        public List<string> MaxDepthTileNames { get; set; } = new List<string>();
         public List<string> ListingsPerArea { get; set; } = new List<string>();
         public int FailedTilesCount
         {
@@ -84,17 +85,25 @@ namespace Toeristenscraper.Scraper.Reporting
                 stopped = "Yes (" + StopReason + ")";
             }
 
-            // standaard 'None' in de logging wanneer geen tegels mislukt zijn. zo wel, dan wordt elke tegelnaam gelogd
+            // standaard 'None' in de logging wanneer geen tegels mislukt of max depth tegels zijn. zo wel, dan wordt elke tegelnaam gelogd
             string failedTiles = "None";
             if (FailedTileNames.Count > 0)
             {
                 failedTiles = string.Join(", ", FailedTileNames);
             }
+
+            string maxDepthTiles = "None";
+            if (MaxDepthTileNames.Count > 0)
+            {
+                maxDepthTiles = string.Join(", ", MaxDepthTileNames);
+            }
+
             logger.LogInformation(
                     "{Platform} (duration {PlatformRunDuration:hh\\:mm\\:ss})" +
                     "\n  Stopped         {Stopped}" +
                     "\n  Cooldowns       {CooldownCount}" +
                     "\n  Failed tiles    {FailedTileNames}" +
+                    "\n  Incomplete tiles (max depth) {MaxDepthTileNames}" + 
                     "\n  Scraping" +
                     "\n    Discovery     {Found} found in {Areas} area(s), {Duplicates} duplicates -> {Unique} unique" +
                     "\n    Filtering     {Foreign} foreign -> {Dutch} Dutch" +
@@ -106,7 +115,7 @@ namespace Toeristenscraper.Scraper.Reporting
                     "\n    Amenities     {AmenitySets} listings with new or changed amenities ({Amenities} amenities)" +
                     "\n    Availability  {Rows} days for {AvailabilityListings} listings, compressed from {CompressionDate}",
                     this.PlatformName, this.PlatformRunDuration,
-                    stopped, this.CooldownCount, failedTiles,
+                    stopped, this.CooldownCount, failedTiles, maxDepthTiles,
                     this.FoundListingsCount, this.AreaCount, this.DuplicatesCount, this.UniqueListingsCount,
                     this.ForeignListingsCount, this.ValidListingsCount,
                     this.ProcessedListingsCount, this.FailedListingsCount,
