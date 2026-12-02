@@ -3,9 +3,10 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
+using Toeristenscraper.Scraper.Exceptions;
 using Toeristenscraper.Scraper.Models;
 using Toeristenscraper.Scraper.Parsing.Shared;
-using Toeristenscraper.Scraper.Exceptions;
 using Toeristenscraper.Scraper.SourceAbstraction.Booking;
 
 namespace Toeristenscraper.Scraper.Parsing.Booking
@@ -134,11 +135,23 @@ namespace Toeristenscraper.Scraper.Parsing.Booking
                     countryCode = countryCodeElement.Value.GetString();
                 }
 
-                // IsExactLocation
-                var isExactLocation = false; // standaard op false, alleen true voor Booking wanneer er een expliciet address field beschikbaar is 
-                if (address != null)
+                // IsExactLocation: alleen true als het adres een huisnummer naast een straatnaam bevat, of een postcode met huisnummer
+                // een adres met alleen een straatnaam, plaatsnaam, omschrijving of postcode wordt behandeld als niet exact
+                var isExactLocation = false;
+
+                string trimmedAddress = address?.Trim() ?? string.Empty;
+
+                if (PostcodeWithHouseNumberRegex.IsMatch(trimmedAddress))
                 {
                     isExactLocation = true;
+                }
+                else
+                {
+                    string addressWithoutPostcode = PostcodeRegex.Replace(trimmedAddress, " ");
+                    if (HouseNumberNextToStreetRegex.IsMatch(addressWithoutPostcode))
+                    {
+                        isExactLocation = true;
+                    }
                 }
 
                 // URL
@@ -193,5 +206,20 @@ namespace Toeristenscraper.Scraper.Parsing.Booking
                 return $"Onbekend ({id})";
             }
         }
+
+
+        // regexes om te controleren of een adresveld een specifiek adres bevat (straatnaam + huisnummer, + eventueel postcode)
+        // alleen wanneer een adresveld een specifiek adres bevat, wordt IsExactLocation true
+        // een waarde zonder straatnaam en huisnummer, of  alleen een postcode (zonder huisnummer) wordt behandeld als niet exact
+
+        // Nederlandse postcode: 4 cijfers, eventueel een spatie, 2 hoofdletters 
+        private static readonly Regex PostcodeRegex = new Regex(@"\d{4}\s?[A-Z]{2}\b");
+
+        // postcode met huisnummer is in Nederland een uniek adres
+        private static readonly Regex PostcodeWithHouseNumberRegex = new Regex(@"\d{4}\s?[A-Z]{2}[\s,]+\d");
+
+        // huisnummer naast een straatnaam: erachter of ervoor
+        private static readonly Regex HouseNumberNextToStreetRegex = new Regex(@"\p{L}[\s,.)]*\d|\d\S*\s+['’]?\p{L}");
+
     }
 }
