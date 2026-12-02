@@ -58,8 +58,9 @@ namespace Toeristenscraper.Scraper.Storage
             // lijst van sourceIds van alle opgehaalde listings maken
             List<string> sourceIds = batch.Select(item => item.Accommodation.SourceId).ToList();
 
-            // listings die vandaag al gescraped zijn (bijv. na een herstart): beschikbaarheid en kamers worden niet nog een keer opgeslagen,
-            // omdat de beschikbaarheid per listing, datum en scrapedatum uniek is en kamers anders dubbel worden vastgelegd
+            // listings die vandaag al zijn opgeslagen worden normaal al in de orchestrator overgeslagen, vóór de requests.
+            // komt er toch een langs (bijv. twee processen tegelijk), dan worden beschikbaarheid en kamers niet nog een keer opgeslagen.
+            // anders faalt de hele batch op de primaire sleutel van de beschikbaarheid en worden kamers dubbel vastgelegd
             List<string> alreadyScrapedToday = await db.AccommodationAvailability
                 .Where(a => a.ScrapingDate == scrapingDate && a.AccommodationListing.PlatformId == platformId && sourceIds.Contains(a.AccommodationListing.SourceId))
                 .Select(a => a.AccommodationListing.SourceId)
@@ -340,6 +341,18 @@ namespace Toeristenscraper.Scraper.Storage
             stats.AvailabilityRowsCount += availabilityRows.Count;
             stats.ListingsWithAvailabilityCount += listingsWithAvailability;
             stats.NewRoomAmenitySetsCount += newRoomAmenitySets;
+        }
+
+        // SourceIds van de listings van dit platform die op de scrapedatum al zijn opgeslagen (herkenbaar aan beschikbaarheid met die scrapedatum)
+        public async Task<HashSet<string>> GetAlreadyScrapedSourceIdsAsync(int platformId, DateOnly scrapingDate, CancellationToken ct)
+        {
+            List<string> alreadyScrapedToday = await db.AccommodationAvailability
+               .Where(a => a.ScrapingDate == scrapingDate && a.AccommodationListing.PlatformId == platformId)
+               .Select(a => a.AccommodationListing.SourceId)
+               .Distinct()
+               .ToListAsync(ct);
+
+            return alreadyScrapedToday.ToHashSet(); // HashSet gebruiken omdat ScrapeOrchestrator.cs deze methode gebruikt om elke listing in de lijst te controleren, wat sneller is met een HashSet dan een normale lijst
         }
     }
 }

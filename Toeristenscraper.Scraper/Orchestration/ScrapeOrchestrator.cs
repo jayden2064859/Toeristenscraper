@@ -120,12 +120,26 @@ namespace Toeristenscraper.Scraper.Orchestration
                 logger.LogInformation("{Platform}: discovery completed, {Found} found ({ListingsPerArea}), {Unique} unique",
                                         source.PlatformName, platformStats.FoundListingsCount, string.Join(", ", platformStats.ListingsPerArea), platformStats.UniqueListingsCount);
 
+                // listings die vandaag al zijn opgeslagen (bijv. bij een tweede run op dezelfde dag na een herstart) worden overgeslagen, zonder requests naar het platform
+                HashSet<string> alreadyScrapedToday = await dbWriter.GetAlreadyScrapedSourceIdsAsync(source.PlatformId, scrapingDate, ct);
+                if (alreadyScrapedToday.Count > 0)
+                {
+                    logger.LogInformation("{Platform}: {Count} listings already scraped on {ScrapingDate:yyyy-MM-dd}, subsequent requests skipped",
+                        source.PlatformName, alreadyScrapedToday.Count, scrapingDate);
+                }
+
                 // houdt de mislukte listings en cooldowns van dit platform bij ('new' i.p.v. een DI omdat de cooldown tellers per platform apart moeten blijven, geen shared state)
                 CooldownTracker cooldown = new CooldownTracker(options.Value.Resilience, platformStats, logger);
 
                 // detailoperaties per listing: een mislukte listing wordt overgeslagen, zodat de rest van de run doorgaat 
                 foreach (DiscoveredAccommodation listing in deduplicatedList)
                 {
+                    // al gescrapete listings overslaan vóór de controle op Nederlandse listings, zodat er geen requests naar het platform worden gestuurd voor listings die al eerder vandaag zijn opgeslagen
+                    if (alreadyScrapedToday.Contains(listing.SourceId))
+                    {
+                        platformStats.SkippedAlreadyScrapedCount += 1;
+                        continue;
+                    }
                     // alleen listings in Nederland verwerken: Booking.com bevat per listing een landcode waarop gecontroleerd kan worden
                     if (listing.CountryCode != null)
                     {

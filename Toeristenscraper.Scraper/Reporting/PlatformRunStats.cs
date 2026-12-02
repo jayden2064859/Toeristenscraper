@@ -12,7 +12,6 @@ namespace Toeristenscraper.Scraper.Reporting
         public int UniqueListingsCount { get; set; }
         public int ForeignListingsCount { get; set; }
         public int FailedListingsCount { get; set; }
-        public int NewRoomAmenitySetsCount {get; set; }
         public int CooldownCount { get; set; }
         public List<string> FailedTileNames { get; set; } = new List<string>();
         public List<string> MaxDepthTileNames { get; set; } = new List<string>();
@@ -48,6 +47,7 @@ namespace Toeristenscraper.Scraper.Reporting
         public int NewRoomsCount { get; set; }
         public int NewAmenitiesCount { get; set; }
         public int NewRoomAmenitiesCount { get; set; }
+        public int NewRoomAmenitySetsCount { get; set; }
         public int NewAmenitySetsCount { get; set; }
         public int AvailabilityRowsCount { get; set; }
         public int ListingsWithAvailabilityCount { get; set; }
@@ -107,10 +107,10 @@ namespace Toeristenscraper.Scraper.Reporting
                     "\n  Incomplete tiles (max depth) {MaxDepthTileNames}" + 
                     "\n  Scraping" +
                     "\n    Discovery     {Found} found in {Areas} area(s), {Duplicates} duplicates -> {Unique} unique" +
-                    "\n    Filtering     {Foreign} foreign -> {Dutch} Dutch" +
+                    "\n    Filtering     {Foreign} foreign -> {Dutch} Dutch, {SkippedToday} already scraped today" +
                     "\n    Retrieved     {Processed} listings with availability, rooms and prices ({Failed} failed)" +
                     "\n  Saved to database" +
-                    "\n    Listings      {NewVersions} new or changed, {Unchanged} unchanged, {SkippedToday} already scraped today" +
+                    "\n    Listings      {NewVersions} new or changed, {Unchanged} unchanged" +
                     "\n    Reviews       {Reviews} new or changed" +
                     "\n    Amenities     {AmenitySets} listings with new or changed amenities ({Amenities} amenities)" +
                     "\n    Rooms         {Rooms} rooms, {RoomAmenitySets} with new or changed amenities ({RoomAmenities} amenities)" +
@@ -118,9 +118,9 @@ namespace Toeristenscraper.Scraper.Reporting
                     this.PlatformName, this.PlatformRunDuration,
                     stopped, this.CooldownCount, failedTiles, maxDepthTiles,
                     this.FoundListingsCount, this.AreaCount, this.DuplicatesCount, this.UniqueListingsCount,
-                    this.ForeignListingsCount, this.ValidListingsCount,
+                    this.ForeignListingsCount, this.ValidListingsCount, this.SkippedAlreadyScrapedCount,
                     this.ProcessedListingsCount, this.FailedListingsCount,
-                    this.NewListingVersionsCount, this.UnchangedListingsCount, this.SkippedAlreadyScrapedCount,
+                    this.NewListingVersionsCount, this.UnchangedListingsCount, 
                     this.NewReviewsCount,
                     this.NewAmenitySetsCount, this.NewAmenitiesCount,
                     this.NewRoomsCount, this.NewRoomAmenitySetsCount, this.NewRoomAmenitiesCount,
