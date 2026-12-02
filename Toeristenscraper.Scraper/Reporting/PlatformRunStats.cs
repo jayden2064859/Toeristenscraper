@@ -12,6 +12,7 @@ namespace Toeristenscraper.Scraper.Reporting
         public int UniqueListingsCount { get; set; }
         public int ForeignListingsCount { get; set; }
         public int FailedListingsCount { get; set; }
+        public int NewRoomAmenitySetsCount {get; set; }
         public int CooldownCount { get; set; }
         public List<string> FailedTileNames { get; set; } = new List<string>();
         public List<string> MaxDepthTileNames { get; set; } = new List<string>();
@@ -110,9 +111,9 @@ namespace Toeristenscraper.Scraper.Reporting
                     "\n    Retrieved     {Processed} listings with availability, rooms and prices ({Failed} failed)" +
                     "\n  Saved to database" +
                     "\n    Listings      {NewVersions} new or changed, {Unchanged} unchanged, {SkippedToday} already scraped today" +
-                    "\n    Rooms         {Rooms} rooms ({RoomAmenities} room amenities)" +
                     "\n    Reviews       {Reviews} new or changed" +
                     "\n    Amenities     {AmenitySets} listings with new or changed amenities ({Amenities} amenities)" +
+                    "\n    Rooms         {Rooms} rooms, {RoomAmenitySets} with new or changed amenities ({RoomAmenities} amenities)" +
                     "\n    Availability  {Rows} days for {AvailabilityListings} listings, compressed from {CompressionDate}",
                     this.PlatformName, this.PlatformRunDuration,
                     stopped, this.CooldownCount, failedTiles, maxDepthTiles,
@@ -120,9 +121,9 @@ namespace Toeristenscraper.Scraper.Reporting
                     this.ForeignListingsCount, this.ValidListingsCount,
                     this.ProcessedListingsCount, this.FailedListingsCount,
                     this.NewListingVersionsCount, this.UnchangedListingsCount, this.SkippedAlreadyScrapedCount,
-                    this.NewRoomsCount, this.NewRoomAmenitiesCount,
                     this.NewReviewsCount,
                     this.NewAmenitySetsCount, this.NewAmenitiesCount,
+                    this.NewRoomsCount, this.NewRoomAmenitySetsCount, this.NewRoomAmenitiesCount,
                     this.AvailabilityRowsCount, this.ListingsWithAvailabilityCount, scrapingDate.AddDays(2).ToString("yyyy-MM-dd"));
         }
 

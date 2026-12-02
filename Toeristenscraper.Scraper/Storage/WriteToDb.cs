@@ -116,12 +116,52 @@ namespace Toeristenscraper.Scraper.Storage
                 latestAmenitySets[group.Key] = group.Where(a => a.ScrapingDate == latestDate).Select(a => a.AmenityValue).ToHashSet(); 
             }
 
+            // alle kamer-rijen (van alle scrapedatums) ophalen en ze in een lijst zetten, zodat voor elk van deze kamers gecontroleerd kan worden of de set van voorzieningen inhoudelijk gewijzigd is. 
+            // alleen in dat geval wordt de nieuwe set opgeslagen, anders niet
+            var accommodationRooms = await db.AccommodationRoom
+                .Where(r => r.AccommodationListing.PlatformId == platformId && sourceIds.Contains(r.AccommodationListing.SourceId)) // alleen kamers met het desbetreffende platformId en die gelinked zijn aan een listing waarvan het source-id in de huidige scrape gevonden is
+                .Where(r => r.AccommodationRoomAmenities.Any()) // alleen kamers meenemen die minstens 1 voorziening hebben
+                .Select(r => new 
+                { 
+                    r.AccommodationRoomId, 
+                    r.AccommodationListing.SourceId, 
+                    r.SourceRoomId, 
+                    r.ScrapingDate
+                })
+                .ToListAsync(ct);
+
+            // de laatste versies van elke kamer-rij bepalen 
+            List<int> latestRoomIds = accommodationRooms
+                .GroupBy(r => ( r.SourceId, r.SourceRoomId ?? "")) // sommige kamer-rijen hebben geen sourceRoomId, want listings zonder afzonderlijke kamers worden alsnog als een kamerrij opgeslagen met SourceRoomId NULL
+                .Select(g => g // voor elke groep de kamers sorteren op scrapingdate en accommodationroomid, om de meest recente versie van een kamer-rij te bepalen
+                    .OrderByDescending(r => r.ScrapingDate)
+                    .ThenByDescending(r => r.AccommodationRoomId)
+                    .First().AccommodationRoomId) // alleen accommodationroomid is nodig als returnwaarde
+                .ToList();
+
+            // alleen de voorzieningen van de laatste kamer-rij per kamer ophalen (de huidige set van die kamer)
+            var latestAccommodationRoomAmenities = await db.AccommodationRoomAmenity
+                .Where(a => latestRoomIds.Contains(a.AccommodationRoomId))
+                .Select(a => new 
+                { 
+                    a.AccommodationRoom.AccommodationListing.SourceId, 
+                    a.AccommodationRoom.SourceRoomId, 
+                    a.AmenityValue 
+                })
+                .ToListAsync(ct);
+
+            // huidige set voorzieningen per kamer, met als sleutel (SourceId van de listing, SourceRoomId)
+            Dictionary<(string, string), HashSet<string>> latestRoomAmenitySets = latestAccommodationRoomAmenities
+                .GroupBy(a => (a.SourceId, a.SourceRoomId ?? ""))
+                .ToDictionary(g => g.Key, g => g.Select(a => a.AmenityValue).ToHashSet());
+
             List<AccommodationAvailability> availabilityRows = new List<AccommodationAvailability>();
             int newListings = 0;
             int newReviews = 0;
             int newAmenitySets = 0;
             int newAmenities = 0;
             int newRoomAmenities = 0;
+            int newRoomAmenitySets = 0;
             int newRooms = 0;
             int unchangedListings = 0;
             int skippedAlreadyScraped = 0;
@@ -221,10 +261,18 @@ namespace Toeristenscraper.Scraper.Storage
                             PetCount = details.PetCount ?? 0,
                             ScrapingDate = scrapingDate
                         };
-                        foreach (string amenity in room.Amenities)
+
+                        // kamervoorzieningen: alleen een nieuwe set vastleggen als de set van deze kamer gewijzigd is.
+                        HashSet<string> currentRoomAmenities = room.Amenities.ToHashSet();
+                        HashSet<string>? previousRoomAmenities = latestRoomAmenitySets.GetValueOrDefault((candidate.SourceId, room.SourceRoomId ?? ""));
+                        if (currentRoomAmenities.Count > 0 && (previousRoomAmenities == null || !previousRoomAmenities.SetEquals(currentRoomAmenities)))
                         {
-                            newRoomAmenities += 1;
-                            roomRow.AccommodationRoomAmenities.Add(new AccommodationRoomAmenity { AmenityValue = amenity, ScrapingDate = scrapingDate });
+                            foreach (string amenity in currentRoomAmenities)
+                            {
+                                newRoomAmenities += 1;
+                                roomRow.AccommodationRoomAmenities.Add(new AccommodationRoomAmenity { AmenityValue = amenity, ScrapingDate = scrapingDate });
+                            }
+                            newRoomAmenitySets += 1;
                         }
                         db.AccommodationRoom.Add(roomRow);
                         newRooms += 1;
@@ -291,6 +339,7 @@ namespace Toeristenscraper.Scraper.Storage
             stats.NewRoomAmenitiesCount += newRoomAmenities;
             stats.AvailabilityRowsCount += availabilityRows.Count;
             stats.ListingsWithAvailabilityCount += listingsWithAvailability;
+            stats.NewRoomAmenitySetsCount += newRoomAmenitySets;
         }
     }
 }
