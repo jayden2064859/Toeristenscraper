@@ -91,22 +91,47 @@ namespace Toeristenscraper.Scraper.SourceAbstraction.Booking
             // lijst die alle dagen van alle requests samen bijhoudt
             List<Availability> allDays = new List<Availability>();
 
-            // eerste request is van de huidige dag (scrapedatum) tot 61 dagen vooruit, subsequente requests gebruiken 61 dagen later om de volgende set beschikbaarheidsdatums op te halen
+            // startdatums van alle kalenderrequests verzamelen om ze gelijktijdig uit te voeren. vanaf de scrapedatum tot een jaar vooruit, per 61 dagen (6 requests)
             DateOnly startDate = DateOnly.FromDateTime(DateTime.Today);
             DateOnly endDate = startDate.AddDays(365);
+            List<DateOnly> requestStartDates = new List<DateOnly>();
 
             while (startDate <= endDate)
             {
-                using JsonDocument payload = await availabilityCalendar.GetPageAsync(countryCode, pageName, startDate, ct);
-
-                var page = AvailabilityCalendarParser.Parse(payload);
-                allDays.AddRange(page.Calendars);
+                requestStartDates.Add(startDate);
 
                 // startdatum voor de volgende request instellen (61 dagen later als startdatum)
                 startDate = startDate.AddDays(AvailabilityCalendar.maxAmountOfDays);
             }
+
+            // alle kalenderrequests starten zonder await en toevoegen aan een task list, zodat ze gelijktijdig worden uitgevoerd
+            var availabilityTasks = new List<Task<IReadOnlyList<Availability>>>();
+            foreach (DateOnly requestStartDate in requestStartDates)
+            {
+                var result = GetCalendarPageAsync(countryCode, pageName, requestStartDate, ct);
+                availabilityTasks.Add(result);
+            }
+
+            // wachten tot alle requests klaar zijn. de resultaten komen terug in dezelfde volgorde als de startdatums, dus de dagen blijven op volgorde
+            IReadOnlyList<Availability>[] availabilityPages = await Task.WhenAll(availabilityTasks);
+
+            // de dagen van alle pagina's samenvoegen tot 1 lijst
+            foreach (IReadOnlyList<Availability> availabilityPage in availabilityPages)
+            {
+                allDays.AddRange(availabilityPage);
+            }
             return allDays;
         }
+
+        // haalt 1 kalenderpagina op (61 dagen vanaf startDate). wordt per startdatum aangeroepen, zodat alle kalenderrequests van een listing gelijktijdig uitgevoerd kunnen worden
+        private async Task<IReadOnlyList<Availability>> GetCalendarPageAsync(string countryCode, string pageName, DateOnly startDate, CancellationToken ct)
+        {
+            using JsonDocument payload = await availabilityCalendar.GetPageAsync(countryCode, pageName, startDate, ct);
+
+            var page = AvailabilityCalendarParser.Parse(payload);
+            return page.Calendars;
+        }
+
 
         public async Task<AccommodationDetails> GetDetailsAsync(DiscoveredAccommodation listing, IReadOnlyList<Availability> availability, CancellationToken ct)
         {
