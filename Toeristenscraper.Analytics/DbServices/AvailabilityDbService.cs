@@ -131,11 +131,21 @@ namespace Toeristenscraper.Analytics.DbServices
             DateOnly firstNightAfterObservationMoment = referenceDate.AddDays(offsetDays);
             DateOnly fromScrapingDate = filter.FromDate.AddDays(-offsetDays);
 
-            IQueryable<AccommodationAvailability> query = _context.AccommodationAvailability
+            // nachten verder in de toekomst: alleen de scrape van de peildatum
+            IQueryable<AccommodationAvailability> fromReferenceDate = _context.AccommodationAvailability
+                .Where(a => a.ScrapingDate == referenceDate)
                 .Where(a => a.AvailabilityDate >= filter.FromDate && a.AvailabilityDate <= filter.ToDate)
-                .Where(a => a.ScrapingDate >= fromScrapingDate && a.ScrapingDate <= referenceDate)
-                .Where(a => (a.AvailabilityDate >= firstNightAfterObservationMoment && a.ScrapingDate == referenceDate)
-                         || (a.AvailabilityDate < firstNightAfterObservationMoment && a.ScrapingDate == a.AvailabilityDate.AddDays(-offsetDays)));
+                .Where(a => a.AvailabilityDate >= firstNightAfterObservationMoment);
+
+            // nachten vlak na de peildatum: hun observatiemoment lag al vóór de peildatum, net als bij de gerealiseerde bezetting
+            IQueryable<AccommodationAvailability> fromObservationMoment = _context.AccommodationAvailability
+                .Where(a => a.AvailabilityDate >= filter.FromDate && a.AvailabilityDate <= filter.ToDate)
+                .Where(a => a.AvailabilityDate < firstNightAfterObservationMoment)
+                .Where(a => a.ScrapingDate >= fromScrapingDate && a.ScrapingDate < referenceDate)
+                .Where(a => a.ScrapingDate == a.AvailabilityDate.AddDays(-offsetDays));
+
+            // samen precies één observatie per nacht
+            IQueryable<AccommodationAvailability> query = fromReferenceDate.Concat(fromObservationMoment);
             return query;
         }
 
