@@ -1,4 +1,6 @@
+using Azure.Identity;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 using Toeristenscraper.Analytics.DbServices;
 using Toeristenscraper.Analytics.Options;
 using Toeristenscraper.Data;
@@ -10,9 +12,27 @@ builder.Services.AddRazorPages();
 
 builder.Services.AddScoped<AvailabilityDbService>();
 
-// DbContext registreren als service en connecten met de database
+// connection naar Azure Key Vault (voor productie), dezelfde secrets als de scraper
+if (builder.Environment.IsProduction())
+{
+    builder.Configuration.AddAzureKeyVault(
+        new Uri(builder.Configuration["KeyVaultUri"]!),
+        new DefaultAzureCredential()); // managed identity van de VM
+}
+
+// de presentatielaag leest alleen (NFR-08), elke databasesessie is read-only
+string? toeristenDb = builder.Configuration.GetConnectionString("ToeristenDb");
+if (string.IsNullOrWhiteSpace(toeristenDb))
+{
+    throw new InvalidOperationException("ConnectionStrings:ToeristenDb ontbreekt (lokaal in user secrets, in productie in Key Vault)");
+}
+
+NpgsqlConnectionStringBuilder connectionString = new NpgsqlConnectionStringBuilder(toeristenDb)
+{
+    Options = "-c default_transaction_read_only=on"
+};
 builder.Services.AddDbContext<ToeristenscraperDbContext>(o =>
-    o.UseNpgsql(builder.Configuration.GetConnectionString("ToeristenDb"), x =>
+    o.UseNpgsql(connectionString.ConnectionString, x =>
     {
         x.UseNetTopologySuite();
         x.EnableRetryOnFailure(5);
