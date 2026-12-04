@@ -23,7 +23,8 @@ namespace Toeristenscraper.Web.Pages
 
         public DateOnly FirstScrapingDate { get; set; }
         public int ObservationOffsetDays { get; set; }
-        public DateOnly FirstObservedNight { get; set; } // eerste nacht met een observatie voor het gekozen platform
+        public DateOnly MinDate { get; set; } // vroegste nacht die gekozen kan worden
+        public DateOnly MaxDate { get; set; } // laatste nacht die gekozen kan worden
         public DateOnly LatestScrapingDate { get; set; }
        
         // filter komt uit de querystring van het formulier (method="get")
@@ -63,26 +64,13 @@ namespace Toeristenscraper.Web.Pages
 
             // de eerste nacht met een observatie ligt het observatiemoment na de eerste scrapedag
             ObservationOffsetDays = await _dbService.GetObservationOffsetDaysAsync(Filter.PlatformId!.Value);
-            FirstObservedNight = FirstScrapingDate.AddDays(ObservationOffsetDays);
-
-            // standaardperiode bij de eerste keer openen: de laatste 30 dagen tot en met de laatste run
-            if (Filter.FromDate == default)
+            if (Filter.InsightType == InsightType.ForwardBookings)
             {
-                Filter.FromDate = latestScrapingDate.Value.AddDays(-30);
+                await SetForwardBookingPeriodAsync();
             }
-            if (Filter.ToDate == default)
+            else
             {
-                Filter.ToDate = latestScrapingDate.Value;
-            }
-
-            // periode binnen de nachten met een observatie houden
-            if (Filter.FromDate < FirstObservedNight)
-            {
-                Filter.FromDate = FirstObservedNight;
-            }
-            if (Filter.ToDate > LatestScrapingDate)
-            {
-                Filter.ToDate = LatestScrapingDate;
+                SetRealisedPeriod();
             }
 
             // gebiedsnamen voor de keuzelijst, een naam die op dit niveau niet bestaat wordt genegeerd
@@ -111,6 +99,68 @@ namespace Toeristenscraper.Web.Pages
             PerRegion = OccupancyCalculator.CalculatePerRegion(dayCounts, Filter.GroupByRegionLevel);
             PerMonth = OccupancyCalculator.CalculatePerMonth(dayCounts);
             Metadata = new InsightMetadata(Filter, dayCounts, ObservationOffsetDays);
+        }
+
+        // gerealiseerde bezetting: nachten vanaf de eerste nacht met een observatie tot en met de laatste scrapedag
+        private void SetRealisedPeriod()
+        {
+            MinDate = FirstScrapingDate.AddDays(ObservationOffsetDays);
+            MaxDate = LatestScrapingDate;
+
+            // standaardperiode: de laatste 30 dagen tot en met de laatste run
+            if (Filter.FromDate == default)
+            {
+                Filter.FromDate = LatestScrapingDate.AddDays(-30);
+            }
+            if (Filter.ToDate == default)
+            {
+                Filter.ToDate = LatestScrapingDate;
+            }
+            KeepPeriodWithinLimits();
+        }
+
+        // vooruitboekingen: nachten vanaf de peildatum tot een jaar vooruit, zoals bekend op de peildatum
+        private async Task SetForwardBookingPeriodAsync()
+        {
+            // standaard de laatste scrapedag, en nooit een dag zonder scrape
+            DateOnly requestedDate = Filter.ReferenceDate ?? LatestScrapingDate;
+            if (requestedDate > LatestScrapingDate)
+            {
+                requestedDate = LatestScrapingDate;
+            }
+            DateOnly? referenceDate = await _dbService.GetLatestScrapingDateOnOrBeforeAsync(requestedDate);
+            Filter.ReferenceDate = referenceDate ?? FirstScrapingDate;
+
+            MinDate = Filter.ReferenceDate.Value;
+            MaxDate = Filter.ReferenceDate.Value.AddDays(365);
+
+            // standaardperiode: de komende 30 dagen vanaf de peildatum
+            if (Filter.FromDate == default)
+            {
+                Filter.FromDate = MinDate;
+            }
+            if (Filter.ToDate == default)
+            {
+                Filter.ToDate = MinDate.AddDays(30);
+            }
+            KeepPeriodWithinLimits();
+        }
+
+        // periode binnen de grenzen van het gekozen inzicht houden
+        private void KeepPeriodWithinLimits()
+        {
+            if (Filter.FromDate < MinDate)
+            {
+                Filter.FromDate = MinDate;
+            }
+            if (Filter.ToDate > MaxDate)
+            {
+                Filter.ToDate = MaxDate;
+            }
+            if (Filter.ToDate < Filter.FromDate)
+            {
+                Filter.ToDate = Filter.FromDate;
+            }
         }
 
         // bezettingsgraad als percentage, of een streepje als er geen data is

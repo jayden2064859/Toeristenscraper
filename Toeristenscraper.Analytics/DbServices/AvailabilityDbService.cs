@@ -43,17 +43,20 @@ namespace Toeristenscraper.Analytics.DbServices
             // naam van het platform ophalen, het observatiemoment staat per platformnaam in appsettings.json
             int offsetDays = await GetObservationOffsetDaysAsync(filter.PlatformId.Value);
 
-            // de scrapes van het observatiemoment liggen offsetDays vóór de nachten van de periode
-            DateOnly fromScrapingDate = filter.FromDate.AddDays(-offsetDays);
-            DateOnly toScrapingDate = filter.ToDate.AddDays(-offsetDays);
-
-            // per accommodatie telt elke nacht zoals die offsetDays dagen vóór die nacht is gescraped (het observatiemoment, BR-19)
-            // nachten zonder scrape op dat moment vallen hierdoor vanzelf weg
-            // de grenzen op ScrapingDate zorgen dat de database alleen de scrapedagen van het observatiemoment doorzoekt
-            IQueryable<AccommodationAvailability> query = _context.AccommodationAvailability
-                .Where(a => a.AvailabilityDate >= filter.FromDate && a.AvailabilityDate <= filter.ToDate)
-                .Where(a => a.ScrapingDate >= fromScrapingDate && a.ScrapingDate <= toScrapingDate)
-                .Where(a => a.ScrapingDate == a.AvailabilityDate.AddDays(-offsetDays));
+            // welke observaties tellen: per nacht één, afhankelijk van het soort inzicht (BR-19)
+            IQueryable<AccommodationAvailability> query;
+            if (filter.InsightType == InsightType.ForwardBookings)
+            {
+                if (filter.ReferenceDate == null)
+                {
+                    throw new ArgumentException("Bij vooruitboekingen is een peildatum verplicht");
+                }
+                query = GetForwardBookingObservations(filter, filter.ReferenceDate.Value, offsetDays);
+            }
+            else
+            {
+                query = GetRealisedObservations(filter, offsetDays);
+            }
 
             // 3. welk platform 
             query = query.Where(a => a.AccommodationListing.PlatformId == filter.PlatformId);
@@ -105,6 +108,50 @@ namespace Toeristenscraper.Analytics.DbServices
                 .ToListAsync();
 
             return dayCounts;        
+        }
+
+        // gerealiseerde bezetting: elke nacht zoals die offsetDays dagen vóór de nacht is gescraped
+        private IQueryable<AccommodationAvailability> GetRealisedObservations(InsightFilter filter, int offsetDays)
+        {
+            // de scrapes van het observatiemoment liggen offsetDays vóór de nachten van de periode
+            DateOnly fromScrapingDate = filter.FromDate.AddDays(-offsetDays);
+            DateOnly toScrapingDate = filter.ToDate.AddDays(-offsetDays);
+
+            IQueryable<AccommodationAvailability> query = _context.AccommodationAvailability
+                .Where(a => a.AvailabilityDate >= filter.FromDate && a.AvailabilityDate <= filter.ToDate)
+                .Where(a => a.ScrapingDate >= fromScrapingDate && a.ScrapingDate <= toScrapingDate)
+                .Where(a => a.ScrapingDate == a.AvailabilityDate.AddDays(-offsetDays));
+            return query;
+        }
+
+        // vooruitboekingen: elke nacht vanaf de peildatum op zijn observatiemoment, maar nooit later dan de peildatum
+        private IQueryable<AccommodationAvailability> GetForwardBookingObservations(InsightFilter filter, DateOnly referenceDate, int offsetDays)
+        {
+            // vanaf deze nacht ligt het observatiemoment na de peildatum, dus telt de scrape van de peildatum zelf
+            DateOnly firstNightAfterObservationMoment = referenceDate.AddDays(offsetDays);
+            DateOnly fromScrapingDate = filter.FromDate.AddDays(-offsetDays);
+
+            IQueryable<AccommodationAvailability> query = _context.AccommodationAvailability
+                .Where(a => a.AvailabilityDate >= filter.FromDate && a.AvailabilityDate <= filter.ToDate)
+                .Where(a => a.ScrapingDate >= fromScrapingDate && a.ScrapingDate <= referenceDate)
+                .Where(a => (a.AvailabilityDate >= firstNightAfterObservationMoment && a.ScrapingDate == referenceDate)
+                         || (a.AvailabilityDate < firstNightAfterObservationMoment && a.ScrapingDate == a.AvailabilityDate.AddDays(-offsetDays)));
+            return query;
+        }
+
+        // meest recente scrapedag op of vóór een datum (null als die er niet is), zodat de peildatum altijd een scrapedag is
+        public async Task<DateOnly?> GetLatestScrapingDateOnOrBeforeAsync(DateOnly date)
+        {
+            bool hasData = await _context.AccommodationAvailability.AnyAsync(a => a.ScrapingDate <= date);
+            if (!hasData)
+            {
+                return null;
+            }
+
+            DateOnly latestScrapingDate = await _context.AccommodationAvailability
+                .Where(a => a.ScrapingDate <= date)
+                .MaxAsync(a => a.ScrapingDate);
+            return latestScrapingDate;
         }
 
         // observatiemoment van een platform: hoeveel dagen vóór de nacht de beschikbaarheid wordt gebruikt (ingesteld per platformnaam in appsettings.json)
