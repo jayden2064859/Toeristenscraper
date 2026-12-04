@@ -85,7 +85,7 @@ namespace Toeristenscraper.Analytics.DbServices
                     Province = g.Key.Province,
                     Year = g.Key.Year,
                     Month = g.Key.Month,
-                    ObservedDays = g.Count(), // alle dagen van deze accommodatie in deze maand
+                    ObservedDays = g.Count(), // geobserveerde dagen van deze accommodatie in deze maand
                     OccupiedDays = g.Count(a => a.IsAvailable == false), // alleen de niet beschikbare dagen
                     FirstScrapingDate = g.Min(a => a.ScrapingDate),
                     LastScrapingDate = g.Max(a => a.ScrapingDate)

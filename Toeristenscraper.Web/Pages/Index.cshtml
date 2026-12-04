@@ -78,7 +78,7 @@
             </tbody>
             <tfoot>
                 <tr class="fw-semibold">
-                    <td colspan="2">Totaal</td>
+                    <td>Totaal</td>
                     <td class="text-end">@Model.Total.AccommodationCount</td>
                     <td class="text-end">@Model.FormatRate(Model.Total.OccupancyRate)</td>
                 </tr>
@@ -144,7 +144,7 @@
         document.getElementById('regionNext').addEventListener('click', function () { showPage(currentPage + 1); });
 
         if (pageCount <= 1) {
-            document.getElementById('regionPager').classList.add('d-none'); // 20 regels of minder: geen knoppen
+            document.getElementById('regionPager').classList.add('d-none'); // 10 regels of minder: geen knoppen
         } else {
             showPage(1);
         }
