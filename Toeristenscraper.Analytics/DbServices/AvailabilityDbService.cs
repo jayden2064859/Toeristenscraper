@@ -1,6 +1,7 @@
 ﻿using Microsoft.EntityFrameworkCore;
 using Toeristenscraper.Analytics.DTOs;
 using Toeristenscraper.Analytics.Models;
+using Toeristenscraper.Analytics.Options;
 using Toeristenscraper.Data;
 using Toeristenscraper.Data.Entities;
 
@@ -9,9 +10,11 @@ namespace Toeristenscraper.Analytics.DbServices
     public class AvailabilityDbService
     {
         private readonly ToeristenscraperDbContext _context; // private readonly field voor de DbContext zodat het alleen binnen de class gebruikt kan worden 
-        public AvailabilityDbService(ToeristenscraperDbContext context) // Dbcontext uit het Data project wordt gebruikt 
+        private readonly AnalyticsOptions _analyticsOptions;
+        public AvailabilityDbService(ToeristenscraperDbContext context, AnalyticsOptions analyticsOptions) // Dbcontext uit het Data project wordt gebruikt 
         {
             _context = context;
+            _analyticsOptions = analyticsOptions;
         }
 
         // laatste dag waarop gescraped is (null als er nog geen data is), gebruikt voor de standaardperiode van de presentatielaag
@@ -32,20 +35,29 @@ namespace Toeristenscraper.Analytics.DbServices
         // telt per accommodatie per maand het aantal dagen en het aantal bezette dagen, het percentage berekent OccupancyCalculator
         public async Task<List<AccommodationDayCountDTO>> GetDayCountsAsync(InsightFilter filter)
         {
-            // per accommodatie telt elke dag zoals die op die dag zelf is gescraped
-            // dagen die nog niet gescraped zijn vallen hierdoor vanzelf weg
-            // de grenzen op ScrapingDate zorgen dat de database alleen de scrapedagen van de periode doorzoekt
-            IQueryable<AccommodationAvailability> query = _context.AccommodationAvailability
-                .Where(a => a.AvailabilityDate >= filter.FromDate && a.AvailabilityDate <= filter.ToDate)
-                .Where(a => a.ScrapingDate >= filter.FromDate && a.ScrapingDate <= filter.ToDate)
-                .Where(a => a.AvailabilityDate == a.ScrapingDate);
-
-            // 3. welk platform (null = alle platforms)
-            if (filter.PlatformId != null)
+            if (filter.PlatformId == null)
             {
-                query = query.Where(a => a.AccommodationListing.PlatformId == filter.PlatformId);
+                throw new ArgumentException("Een platform is verplicht, het observatiemoment verschilt per platform");
             }
 
+            // naam van het platform ophalen, het observatiemoment staat per platformnaam in appsettings.json
+            int offsetDays = await GetObservationOffsetDaysAsync(filter.PlatformId.Value);
+
+            // de scrapes van het observatiemoment liggen offsetDays vóór de nachten van de periode
+            DateOnly fromScrapingDate = filter.FromDate.AddDays(-offsetDays);
+            DateOnly toScrapingDate = filter.ToDate.AddDays(-offsetDays);
+
+            // per accommodatie telt elke nacht zoals die offsetDays dagen vóór die nacht is gescraped (het observatiemoment, BR-19)
+            // nachten zonder scrape op dat moment vallen hierdoor vanzelf weg
+            // de grenzen op ScrapingDate zorgen dat de database alleen de scrapedagen van het observatiemoment doorzoekt
+            IQueryable<AccommodationAvailability> query = _context.AccommodationAvailability
+                .Where(a => a.AvailabilityDate >= filter.FromDate && a.AvailabilityDate <= filter.ToDate)
+                .Where(a => a.ScrapingDate >= fromScrapingDate && a.ScrapingDate <= toScrapingDate)
+                .Where(a => a.ScrapingDate == a.AvailabilityDate.AddDays(-offsetDays));
+
+            // 3. welk platform 
+            query = query.Where(a => a.AccommodationListing.PlatformId == filter.PlatformId);
+           
             // 4. welk gebied 
             if (filter.RegionName != null) // alleen accommodaties ophalen uit de specifiek meegegeven gebiedsnaam (bijv 'Heerlen', of 'Limburg") 
             {
@@ -93,6 +105,18 @@ namespace Toeristenscraper.Analytics.DbServices
                 .ToListAsync();
 
             return dayCounts;        
+        }
+
+        // observatiemoment van een platform: hoeveel dagen vóór de nacht de beschikbaarheid wordt gebruikt (ingesteld per platformnaam in appsettings.json)
+        public async Task<int> GetObservationOffsetDaysAsync(int platformId)
+        {
+            string platformName = await _context.Platform
+                .Where(p => p.PlatformId == platformId)
+                .Select(p => p.PlatformName)
+                .SingleAsync();
+
+            int offsetDays = _analyticsOptions.GetObservationOffsetDays(platformName);
+            return offsetDays;
         }
 
         public async Task<List<Platform>> GetPlatformsAsync()

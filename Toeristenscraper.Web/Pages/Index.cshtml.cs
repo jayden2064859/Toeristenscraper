@@ -22,6 +22,8 @@ namespace Toeristenscraper.Web.Pages
 
 
         public DateOnly FirstScrapingDate { get; set; }
+        public int ObservationOffsetDays { get; set; }
+        public DateOnly FirstObservedNight { get; set; } // eerste nacht met een observatie voor het gekozen platform
         public DateOnly LatestScrapingDate { get; set; }
        
         // filter komt uit de querystring van het formulier (method="get")
@@ -59,6 +61,10 @@ namespace Toeristenscraper.Web.Pages
             DateOnly? firstScrapingDate = await _dbService.GetFirstScrapingDateAsync();
             FirstScrapingDate = firstScrapingDate!.Value; // er is data, dus nooit null
 
+            // de eerste nacht met een observatie ligt het observatiemoment na de eerste scrapedag
+            ObservationOffsetDays = await _dbService.GetObservationOffsetDaysAsync(Filter.PlatformId!.Value);
+            FirstObservedNight = FirstScrapingDate.AddDays(ObservationOffsetDays);
+
             // standaardperiode bij de eerste keer openen: de laatste 30 dagen tot en met de laatste run
             if (Filter.FromDate == default)
             {
@@ -69,10 +75,10 @@ namespace Toeristenscraper.Web.Pages
                 Filter.ToDate = latestScrapingDate.Value;
             }
 
-            // periode binnen de gescrapete dagen houden, daarbuiten bestaat geen gerealiseerde bezetting
-            if (Filter.FromDate < FirstScrapingDate)
+            // periode binnen de nachten met een observatie houden
+            if (Filter.FromDate < FirstObservedNight)
             {
-                Filter.FromDate = FirstScrapingDate;
+                Filter.FromDate = FirstObservedNight;
             }
             if (Filter.ToDate > LatestScrapingDate)
             {
@@ -104,7 +110,7 @@ namespace Toeristenscraper.Web.Pages
             Total = OccupancyCalculator.CalculateTotal(dayCounts);
             PerRegion = OccupancyCalculator.CalculatePerRegion(dayCounts, Filter.GroupByRegionLevel);
             PerMonth = OccupancyCalculator.CalculatePerMonth(dayCounts);
-            Metadata = new InsightMetadata(Filter, dayCounts);
+            Metadata = new InsightMetadata(Filter, dayCounts, ObservationOffsetDays);
         }
 
         // bezettingsgraad als percentage, of een streepje als er geen data is

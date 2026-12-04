@@ -5,7 +5,7 @@ namespace Toeristenscraper.Analytics.Models
     // class voor de meegegeven filter instellingen door de eindgebruiker, waarmee inzichten berekent worden
     public class InsightFilter
     {
-        public int? PlatformId { get; set; } // optionele filter om inzichten per platform op te vragen (null = alle platforms)
+        public int? PlatformId { get; set; } // filter om inzichten per platform op te vragen
         public RegionLevel RegionLevel { get; set; } = RegionLevel.Municipality; // op welk niveau RegionName staat, alleen gebruikt als RegionName is ingevuld
         public string? RegionName { get; set; } // optionele filter om alleen een specifiek gebied op te vragen binnen het gekozen gebiedsniveau (bijv Heerlen bij RegionLevel City), null = alle gebieden binnen het RegionLevel
         public RegionLevel GroupByRegionLevel { get; set; } = RegionLevel.Municipality; // filter om data over de verschillende secties binnen het gekozen gebiedsniveau te tonen (bijv alle gescrapete gemeenten binnen Limburg, of alle gescrapete woonplaatsen binnen gemeente Heerlen)

@@ -32,12 +32,12 @@
         <div class="col-md-4">
             <label class="form-label small text-muted">Van</label>
             <input type="date" class="form-control" name="Filter.FromDate" value="@Model.Filter.FromDate.ToString("yyyy-MM-dd")"
-                   min="@Model.FirstScrapingDate.ToString("yyyy-MM-dd")" max="@Model.LatestScrapingDate.ToString("yyyy-MM-dd")" />
+                   min="@Model.FirstObservedNight.ToString("yyyy-MM-dd")" max="@Model.LatestScrapingDate.ToString("yyyy-MM-dd")" />
         </div>
         <div class="col-md-4">
             <label class="form-label small text-muted">Tot en met</label>
             <input type="date" class="form-control" name="Filter.ToDate" value="@Model.Filter.ToDate.ToString("yyyy-MM-dd")"
-                   min="@Model.FirstScrapingDate.ToString("yyyy-MM-dd")" max="@Model.LatestScrapingDate.ToString("yyyy-MM-dd")" />
+                   min="@Model.FirstObservedNight.ToString("yyyy-MM-dd")" max="@Model.LatestScrapingDate.ToString("yyyy-MM-dd")" />
         </div>
         <div class="col-md-4">
             <label class="form-label small text-muted">Platform</label>
@@ -116,7 +116,8 @@
 </div>
 
 <p class="small fw-bold mt-4">
-    Gebaseerd op scrapedagen @Model.FormatDate(Model.Metadata!.FirstScrapingDate) t/m @Model.FormatDate(Model.Metadata.LastScrapingDate).
+    Gebaseerd op scrapedagen @Model.FormatDate(Model.Metadata!.FirstScrapingDate) t/m @Model.FormatDate(Model.Metadata.LastScrapingDate),
+    observatiemoment @Model.Metadata.ObservationOffsetDays dagen vóór de nacht.
     Berekend op @Model.FormatDateTime(Model.Metadata.CalculatedAt), applicatieversie @Model.Metadata.ApplicationVersion.
 </p>
 

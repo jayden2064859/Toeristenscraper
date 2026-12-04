@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Toeristenscraper.Analytics.DbServices;
+using Toeristenscraper.Analytics.Options;
 using Toeristenscraper.Data;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -16,6 +17,17 @@ builder.Services.AddDbContext<ToeristenscraperDbContext>(o =>
         x.UseNetTopologySuite();
         x.EnableRetryOnFailure(5);
     }));
+
+// observatiemoment per platform uit appsettings, de app start niet zonder deze instellingen
+AnalyticsOptions analyticsOptions = builder.Configuration.GetSection("Analytics").Get<AnalyticsOptions>()
+    ?? throw new InvalidOperationException("Sectie 'Analytics' ontbreekt in appsettings.json");
+
+if (analyticsOptions.ObservationOffsetDays.Count == 0)
+{
+    throw new InvalidOperationException("Analytics:ObservationOffsetDays bevat geen platforms");
+}
+
+builder.Services.AddSingleton(analyticsOptions);
 
 var app = builder.Build();
 
