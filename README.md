@@ -24,7 +24,9 @@ Per map staat hieronder welke verantwoordelijkheid de klassen erin hebben. Een s
 
 ## Lokaal draaien
 ### Database en migraties
-Maak in de root een .env aan met POSTGRES_PASSWORD=... en start de database met docker compose up -d. Zet daarna de connection string ConnectionStrings:ToeristenDb in de user secrets van het Scraper-project. Pas vanuit de root de migraties toe met dotnet ef database update --project Toeristenscraper.Data --startup-project Toeristenscraper.Scraper, of in de Package Manager Console met Update-Database -Project Toeristenscraper.Data -StartupProject Toeristenscraper.Scraper. De migraties staan in het Data-project, de connection string in het Scraper-project. De migraties maken ook de extensies PostGIS en TimescaleDB aan. Importeer daarna de referentietabel met woonplaatsgrenzen (zie hieronder) en start de scraper.
+Maak in de root een .env aan met 'POSTGRES_PASSWORD=' en start de database met docker compose up -d. Zet daarna de connection string ConnectionStrings:ToeristenDb in de user secrets van het Scraper-project. Pas vanuit de root de migraties toe met dotnet ef database update --project Toeristenscraper.Data --startup-project Toeristenscraper.Scraper, of in de Package Manager Console met Update-Database -Project Toeristenscraper.Data -StartupProject Toeristenscraper.Scraper. De migraties staan in het Data-project, de connection string in het Scraper-project. De migraties maken ook de extensies PostGIS en TimescaleDB aan. Importeer daarna de referentietabel met woonplaatsgrenzen (zie hieronder) en start de scraper.
+
+Het databasewachtwoord staat op twee plekken: in .env, die docker compose gebruikt voor de databasecontainer, en in de connection string die de scraper gebruikt. Lokaal staat die connection string in de user secrets, in productie in Azure Key Vault. Bij een wijziging van het wachtwoord moeten beide plekken worden aangepast.
 
 ### Referentietabel woonplaatsgrenzen
 De tabel ref_locality_boundary wordt niet via de migraties aangemaakt, maar eenmalig geïmporteerd uit de BAG-woonplaatsen (PDOK) met ogr2ogr in Docker. Dit moet na het toepassen van de migraties, omdat PostGIS dan al aanwezig is. Vervang WACHTWOORD door het wachtwoord uit .env:
@@ -41,7 +43,7 @@ De scraper draait op een Azure VM met AlmaLinux. De database draait op dezelfde 
 
 De applicatie draait als systemd-service toeristenscraper. De service start automatisch bij het opstarten van de VM en wordt bij een crash opnieuw gestart (Restart=on-failure). De servicedefinitie staat in /etc/systemd/system/toeristenscraper.service en is te bekijken met systemctl cat toeristenscraper. Buiten een scrape-run wacht de service tot het volgende tijdstip uit de sectie Schedule.
 
-In productie komen de secrets, zoals de connection string, uit Azure Key Vault. De VM haalt deze op met een managed identity, zodat er geen secrets op de VM of in de repository staan. De logs gaan naar journald op de VM en naar Azure Blob Storage, waar ze in Wazuh te bekijken zijn.
+In productie komen de secrets van de scraper, zoals de connection string, uit Azure Key Vault. De VM haalt deze op met een managed identity, zodat de scraper zelf geen secrets in de configuratie of in de repository heeft. Alleen het wachtwoord voor de databasecontainer staat in .env op de VM (zie Database en migraties).
 
 ### Deployen
 Een nieuwe versie wordt vanaf de master-branch gedeployd. Voer op de VM uit:
@@ -78,6 +80,8 @@ Alle instellingen staan in appsettings.json. De sectie Scraper bevat de te doorz
 
 De connection string staat niet in appsettings.json. Lokaal staat deze in de user secrets, in productie in Azure Key Vault (zie Productie). De Airbnb-API-key en de hash zijn geen geheimen, omdat Airbnb ze naar elke browser stuurt.
 
+RequestDelayMs is de wachttijd vóór elke request, per platform. Deze staat standaard op 0. De instelling blijft beschikbaar voor het geval een platform bij een hoger tempo requests gaat weigeren.
+
 ## Werking van een scrape-run
 ### Planning
 De Worker start elke dag een scrape-run op het tijdstip uit de sectie Schedule in appsettings.json (RunTime, in de tijdzone TimeZone). De wachttijd tot de volgende run wordt telkens vanaf de klok berekend, zodat de starttijd niet verschuift. Met RunOnStartup start er ook direct een run bij het opstarten. In Development staat dit aan.
@@ -87,7 +91,7 @@ De Worker roept de ScrapeOrchestrator aan. De orchestrator start per platform ee
 
 De gebieden zijn de 30 gemeenten met de hoogste opbrengst aan toeristenbelasting in 2025 (CBS, tabel 83643NED). Per gemeente is de bounding box bepaald met ST_Extent op de gemeentegrenzen in ref_locality_boundary. Een bounding box is rechthoekig, waardoor ook listings net buiten de gemeente gevonden worden. De woonplaats, gemeente en provincie van een listing worden daarom niet afgeleid uit het gebied, maar bij het opslaan bepaald uit de coördinaten (zie Opslag).
 
-Per gebied voert het TileAlgorithm de bounding-box-strategie uit. Het hele gebied wordt eerst als één tegel doorzocht. Bereikt een tegel de resultatenlimiet, dan wordt hij in vier kwadranten gesplitst, tot de MaxDepth van het platform. Bereikt een tegel op MaxDepth nog steeds de limiet, dan wordt hij niet verder doorzocht en wordt er een waarschuwing gelogd.
+Per gebied voert het TileAlgorithm de bounding-box-strategie uit. Het hele gebied wordt eerst als één tegel doorzocht. Bereikt een tegel de resultatenlimiet, dan wordt hij in vier kwadranten gesplitst, tot de MaxDepth van het platform. Een tegel op MaxDepth wordt niet verder gesplitst. Bereikt die tegel nog steeds de limiet, dan worden de resultaten tot aan de limiet opgehaald en opgeslagen, bij Booking.com maximaal 1000 en bij Airbnb maximaal 270. De listings boven de limiet zijn niet bereikbaar. Daarom wordt zo'n tegel als onvolledig gemeld in de samenvatting van de run.
 
 Mislukt het doorzoeken van een tegel, dan wordt de tegel achteraan de wachtrij gezet en na 5 seconden één keer opnieuw geprobeerd. Een platform geeft soms bij dezelfde zoekopdracht kortstondig een fout terug, die bij een tweede poging wel slaagt. Mislukt de tegel ook dan, dan wordt hij overgeslagen en in de samenvatting van de run vermeld.
 
@@ -98,7 +102,7 @@ Daarna worden alleen Nederlandse listings verder verwerkt. Booking.com geeft per
 ### Detailoperaties
 Per listing worden de beschikbaarheid en de details opgehaald. Mislukt dit voor één listing, dan wordt in de meeste gevallen alleen die listing overgeslagen (zie Foutafhandeling).
 
-Booking.com haalt de beschikbaarheid een jaar vooruit op met AvailabilityCalendar, in requests van 61 dagen. De details komen uit de Apollo-JSON in de HTML-pagina van de listing, met de zoekparameters als query string. Voor deze pagina is een aws-waf-token nodig. BookingCookieProvider haalt dit token op met Playwright en vernieuwt het bij een challenge (HTTP 202). Zonder browser-User-Agent behandelt Booking.com de request als robot en geeft het geen prijzen.
+Booking.com haalt de beschikbaarheid een jaar vooruit op met AvailabilityCalendar, in zes requests van 61 dagen. Deze requests zijn onafhankelijk van elkaar en worden per listing gelijktijdig verstuurd. De request voor de details volgt daarna, omdat het aantal nachten afhangt van de minimale verblijfsduur op de aankomstdatum, en die staat in de kalender. De details komen uit de Apollo-JSON in de HTML-pagina van de listing, met de zoekparameters als query string. Voor deze pagina is een aws-waf-token nodig. BookingCookieProvider haalt dit token op met Playwright en vernieuwt het bij een challenge (HTTP 202). Zonder browser-User-Agent behandelt Booking.com de request als robot en geeft het geen prijzen.
 
 Per kamer worden de laagste totaalprijs (met de toeristenbelasting als TaxAmount), de bedden en de voorzieningen opgeslagen. Een kamer zonder aanbieding is niet beschikbaar en krijgt geen prijs. De voorzieningen van de hele accommodatie zijn bij Booking.com niet volledig (zie Beperkingen). Het KVK-nummer wordt alleen opgeslagen als het uit 8 cijfers bestaat.
 
@@ -127,11 +131,11 @@ De scraper zoekt alleen met volwassenen (zie Beperkingen). Is Children groter da
 ### Opslag
 De listings worden per batch van 100 weggeschreven door WriteToDb, met één SaveChanges per batch. Zo krijgt niet elke listing een eigen databaseaanroep, terwijl een mislukte batch maximaal 100 listings kost. De platforms schrijven nooit tegelijk naar de database. WriteToDb gebruikt daarvoor één gedeeld slot voor alle platforms.
 
-Een listing wordt nooit bijgewerkt. Alleen als een inhoudelijk veld gewijzigd is ten opzichte van de laatst opgeslagen versie, wordt een nieuwe rij vastgelegd. Een review krijgt alleen een nieuwe rij als het aantal reviews of de gemiddelde score gewijzigd is. De beschikbaarheid wordt bij elke scrape opgeslagen, gekoppeld aan de meest recente versie van de listing. Kamers en de voorzieningen per kamer worden ook bij elke scrape opgeslagen, omdat de prijs hoort bij de zoekparameters van die scrape. De voorzieningen van de hele accommodatie worden alleen opnieuw vastgelegd als de set gewijzigd is. Listings met hetzelfde registratienummer worden aan dezelfde vestiging (AccommodationEstablishment) gekoppeld.
+Een listing wordt nooit bijgewerkt. Alleen als een inhoudelijk veld gewijzigd is ten opzichte van de laatst opgeslagen versie, wordt een nieuwe rij vastgelegd. Een review krijgt alleen een nieuwe rij als het aantal reviews of de gemiddelde score gewijzigd is. De beschikbaarheid wordt bij elke scrape opgeslagen, gekoppeld aan de meest recente versie van de listing. Kamers worden bij elke scrape opgeslagen, omdat de prijs hoort bij de zoekparameters van die scrape. De voorzieningen van een kamer worden alleen opnieuw vastgelegd als de set van die kamer gewijzigd is. Een kamer wordt over scrapes heen herkend aan de SourceId van de listing en de SourceRoomId. De geldende voorzieningen van een kamer op een datum zijn de laatst vastgelegde set van die kamer, met een ScrapingDate tot en met die datum. De voorzieningen van de hele accommodatie worden alleen opnieuw vastgelegd als de set gewijzigd is. Listings met hetzelfde registratienummer worden aan dezelfde vestiging (AccommodationEstablishment) gekoppeld.
 
 Hetzelfde gegeven kan uit de zoekresultaten en uit de details komen. De waarde uit de details gaat dan voor, die uit de zoekresultaten is de terugvalwaarde.
 
-Het datamodel gaat uit van maximaal één scrape per listing per dag, omdat ScrapingDate een datum is. Bij een tweede run op dezelfde dag worden de beschikbaarheid, de kamers en de voorzieningen van al gescrapete listings overgeslagen.
+Het datamodel gaat uit van maximaal één scrape per listing per dag, omdat ScrapingDate een datum is. Bij een tweede run op dezelfde dag, bijvoorbeeld na een herstart, worden listings die die dag al zijn opgeslagen overgeslagen, nog voordat er detailrequests worden verstuurd. Een listing geldt als opgeslagen als er beschikbaarheid is met de scrapedatum van de run. WriteToDb controleert dit bij het opslaan nogmaals, als vangnet.
 
 De tabel met beschikbaarheid is een TimescaleDB-hypertable op ScrapingDate. Een compressiebeleid comprimeert elke scrapedag zodra deze ouder is dan één dag. Woonplaats, gemeente en provincie worden bij het opslaan door RegionDbService bepaald uit de coördinaten, met een ruimtelijke query (PostGIS) op de referentietabel ref_locality_boundary. Bij een benaderde locatie kan de toewijzing afwijken (zie Beperkingen).
 
@@ -151,23 +155,29 @@ Een fout in één batch slaat alleen die batch over. Bij een tijdelijke database
 ### Controle en rapportage
 Aan het begin van elke scrape-run worden de versie van de applicatie (met de commit-hash), de request-delays en de Polly-instellingen gelogd. Zo is elke run te herleiden naar de code en de configuratie waarmee hij is uitgevoerd. Elke logregel krijgt het RunId en het platform mee, zodat de logs in Wazuh per run en per platform gefilterd kunnen worden.
 
-Aan het einde van elk platform wordt een samenvatting gelogd met de duur, of het platform gestopt is en waarom, het aantal cooldowns, de mislukte tegels, de aantallen gevonden, unieke, buitenlandse, opgehaalde en mislukte listings, en wat er in de database is opgeslagen.
+Aan het einde van elk platform wordt een samenvatting gelogd met de duur, of het platform gestopt is en waarom, het aantal cooldowns, de mislukte tegels en de onvolledige tegels op maximale diepte. Daarna volgen de aantallen gevonden, unieke, buitenlandse, al gescrapete, opgehaalde en mislukte listings, en wat er in de database is opgeslagen.
 
 Tijdens de run wordt per listing bijgehouden of de belangrijkste velden gevuld zijn (MonitoredField). Bij lijsten, zoals de beschikbaarheid, de kamers en de voorzieningen, telt een listing als gevuld als de lijst minstens één item bevat. Is een veld na minstens 100 listings bij geen enkele listing gevuld, dan wordt er een waarschuwing gelogd. Dat wijst erop dat de responsestructuur van het platform veranderd is. Per platform staat in MonitoredFields welke velden gecontroleerd worden, omdat niet elk platform elk veld heeft. Superhost bestaat bijvoorbeeld alleen bij Airbnb.
 
-Aan het einde van de hele run wordt de status gelogd. De status is Succeeded als geen enkele tegel mislukt is en geen enkel platform gestopt is. Cooldowns en losse mislukte listings tellen niet mee, omdat de run dan alsnog volledig doorloopt. De status is Failed als alle platforms gestopt zijn, en anders PartiallyFailed.
+Aan het einde van de hele run wordt de status gelogd. De status is Succeeded als geen enkele tegel mislukt of onvolledig is en geen enkel platform gestopt is. Cooldowns en losse mislukte listings tellen niet mee, omdat de run dan alsnog volledig doorloopt. De status is Failed als alle platforms gestopt zijn, en anders PartiallyFailed.
 
 ## Beperkingen
 ### Data
 De gebieden zijn de top 30 gemeenten op basis van de opbrengst aan toeristenbelasting. Listings in andere gemeenten worden alleen meegenomen als ze binnen de bounding box van een van deze 30 gemeenten vallen. Analyses over gemeenten buiten de top 30 zijn daarom niet volledig.
 
-De gebiedsindeling is zo nauwkeurig als de coördinaten van de listing. Airbnb toont bij een deel van de listings alleen een benaderde locatie, een punt binnen een straal rond de werkelijke locatie. Of de locatie exact is, wordt per listing opgeslagen in IsExactLocation.  Booking.com geeft vaker wel dan niet een exacte locatie met straatnaam en huisnummer, maar kan ook de locatie in een radius aangeven zoals Airbnb dat doet (tijdens onderzoek kwam dit overigens wel vaker voor bij Airbnb dan bij Booking.com). Bij een benaderde locatie kan een listing aan een verkeerde woonplaats worden toegewezen, en een enkele keer aan een verkeerde gemeente als de listing dicht bij een grens ligt. Een verkeerde provincie komt alleen voor als de listing vrijwel op de provinciegrens ligt. Hoe kleiner de gebiedsindeling, hoe groter de kans op een verkeerde toewijzing. Analyses per gemeente of provincie zijn daarom betrouwbaarder dan analyses per woonplaats. Bij analyses per woonplaats kan op IsExactLocation worden gefilterd. Dezelfde beperking geldt voor de controle of een Airbnb-listing in Nederland ligt. Een listing met een benaderde locatie vlak bij de landsgrens kan daardoor ten onrechte worden meegenomen of overgeslagen.
+De gebiedsindeling is zo nauwkeurig als de coördinaten van de listing. Airbnb toont bij een deel van de listings alleen een benaderde locatie, een punt binnen een straal rond de werkelijke locatie. Of de locatie exact is, wordt per listing opgeslagen in IsExactLocation. 
+
+Bij Booking.com is IsExactLocation alleen waar als het adres een huisnummer naast een straatnaam bevat, of een postcode met huisnummer. Een adres met alleen een straatnaam, een plaatsnaam, een omschrijving of een postcode geldt als niet exact. Booking.com laat het adres vrij invullen, dus dit is een controle op de notatie van het adres en niet op de locatie zelf. Bij een klein deel van de adressen, zoals een parknaam met een nummer, kan de uitkomst afwijken. 
+
+Bij een benaderde locatie kan een listing aan een verkeerde woonplaats worden toegewezen, en een enkele keer aan een verkeerde gemeente als de listing dicht bij een grens ligt. Een verkeerde provincie komt alleen voor als de listing vrijwel op de provinciegrens ligt. Hoe kleiner de gebiedsindeling, hoe groter de kans op een verkeerde toewijzing. Analyses per gemeente of provincie zijn daarom betrouwbaarder dan analyses per woonplaats. Bij analyses per woonplaats kan op IsExactLocation worden gefilterd. Dezelfde beperking geldt voor de controle of een Airbnb-listing in Nederland ligt. Een listing met een benaderde locatie vlak bij de landsgrens kan daardoor ten onrechte worden meegenomen of overgeslagen.
 
 Prijzen gelden voor één zoekopdracht, met het aantal gasten, de aankomstdatum en het aantal nachten uit SearchParameters. Een prijs zegt dus wat die zoekopdracht op die scrapedag kostte, niet wat elke boeking kost.
 
 De scraper zoekt alleen met volwassenen. Kinderen worden niet ondersteund, omdat Booking.com een leeftijd per kind vereist en Airbnb kinderen en baby’s apart telt. Die leeftijden worden niet in het datamodel opgeslagen, waardoor een prijs met kinderen niet meer te herleiden zou zijn tot de zoekopdracht. Omdat zoekparameters inclusief kinderen geen eis van de opdrachtgever zijn, is ervoor gekozen dit niet uit te werken.
 
 De voorzieningen van de hele accommodatie zijn bij Booking.com onvolledig, omdat Booking.com de volledige lijst pas bij het scrollen laadt.
+
+De voorzieningen per kamer zijn bij Booking.com alleen bekend voor kamers die op de aankomstdatum een aanbieding hebben. Een kamer die nooit beschikbaar is op de aankomstdatum, heeft daardoor geen voorzieningen.
 
 Bij Airbnb komt TaxAmount uit de regel “Belastingen”. Uit controle van de opgeslagen data bleek dat die bij een deel van de listings ook BTW bevat (bijvoorbeeld 12,5% toeristenbelasting + 21% BTW). Hierdoor kan TaxAmount bij Airbnb soms hoger zijn dan alleen de toeristenbelasting.
 

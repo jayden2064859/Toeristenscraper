@@ -14,6 +14,7 @@ namespace Toeristenscraper.Scraper.Reporting
         public int FailedListingsCount { get; set; }
         public int CooldownCount { get; set; }
         public List<string> FailedTileNames { get; set; } = new List<string>();
+        public List<string> MaxDepthTileNames { get; set; } = new List<string>();
         public List<string> ListingsPerArea { get; set; } = new List<string>();
         public int FailedTilesCount
         {
@@ -46,6 +47,7 @@ namespace Toeristenscraper.Scraper.Reporting
         public int NewRoomsCount { get; set; }
         public int NewAmenitiesCount { get; set; }
         public int NewRoomAmenitiesCount { get; set; }
+        public int NewRoomAmenitySetsCount { get; set; }
         public int NewAmenitySetsCount { get; set; }
         public int AvailabilityRowsCount { get; set; }
         public int ListingsWithAvailabilityCount { get; set; }
@@ -84,36 +86,44 @@ namespace Toeristenscraper.Scraper.Reporting
                 stopped = "Yes (" + StopReason + ")";
             }
 
-            // standaard 'None' in de logging wanneer geen tegels mislukt zijn. zo wel, dan wordt elke tegelnaam gelogd
+            // standaard 'None' in de logging wanneer geen tegels mislukt of max depth tegels zijn. zo wel, dan wordt elke tegelnaam gelogd
             string failedTiles = "None";
             if (FailedTileNames.Count > 0)
             {
                 failedTiles = string.Join(", ", FailedTileNames);
             }
+
+            string maxDepthTiles = "None";
+            if (MaxDepthTileNames.Count > 0)
+            {
+                maxDepthTiles = string.Join(", ", MaxDepthTileNames);
+            }
+
             logger.LogInformation(
                     "{Platform} (duration {PlatformRunDuration:hh\\:mm\\:ss})" +
                     "\n  Stopped         {Stopped}" +
                     "\n  Cooldowns       {CooldownCount}" +
                     "\n  Failed tiles    {FailedTileNames}" +
+                    "\n  Incomplete tiles (max depth) {MaxDepthTileNames}" + 
                     "\n  Scraping" +
                     "\n    Discovery     {Found} found in {Areas} area(s), {Duplicates} duplicates -> {Unique} unique" +
-                    "\n    Filtering     {Foreign} foreign -> {Dutch} Dutch" +
+                    "\n    Filtering     {Foreign} foreign -> {Dutch} Dutch, {SkippedToday} already scraped today" +
                     "\n    Retrieved     {Processed} listings with availability, rooms and prices ({Failed} failed)" +
                     "\n  Saved to database" +
-                    "\n    Listings      {NewVersions} new or changed, {Unchanged} unchanged, {SkippedToday} already scraped today" +
-                    "\n    Rooms         {Rooms} rooms ({RoomAmenities} room amenities)" +
+                    "\n    Listings      {NewVersions} new or changed, {Unchanged} unchanged" +
                     "\n    Reviews       {Reviews} new or changed" +
                     "\n    Amenities     {AmenitySets} listings with new or changed amenities ({Amenities} amenities)" +
+                    "\n    Rooms         {Rooms} rooms, {RoomAmenitySets} with new or changed amenities ({RoomAmenities} amenities)" +
                     "\n    Availability  {Rows} days for {AvailabilityListings} listings, compressed from {CompressionDate}",
                     this.PlatformName, this.PlatformRunDuration,
-                    stopped, this.CooldownCount, failedTiles,
+                    stopped, this.CooldownCount, failedTiles, maxDepthTiles,
                     this.FoundListingsCount, this.AreaCount, this.DuplicatesCount, this.UniqueListingsCount,
-                    this.ForeignListingsCount, this.ValidListingsCount,
+                    this.ForeignListingsCount, this.ValidListingsCount, this.SkippedAlreadyScrapedCount,
                     this.ProcessedListingsCount, this.FailedListingsCount,
-                    this.NewListingVersionsCount, this.UnchangedListingsCount, this.SkippedAlreadyScrapedCount,
-                    this.NewRoomsCount, this.NewRoomAmenitiesCount,
+                    this.NewListingVersionsCount, this.UnchangedListingsCount, 
                     this.NewReviewsCount,
                     this.NewAmenitySetsCount, this.NewAmenitiesCount,
+                    this.NewRoomsCount, this.NewRoomAmenitySetsCount, this.NewRoomAmenitiesCount,
                     this.AvailabilityRowsCount, this.ListingsWithAvailabilityCount, scrapingDate.AddDays(2).ToString("yyyy-MM-dd"));
         }
 

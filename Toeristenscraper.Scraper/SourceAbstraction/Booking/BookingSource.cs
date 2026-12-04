@@ -8,7 +8,8 @@ using Toeristenscraper.Scraper.SourceAbstraction.Booking.HttpServices;
 
 namespace Toeristenscraper.Scraper.SourceAbstraction.Booking
 {
-    // implementeert IAccommodationSource: eerst pagina 1, bij >1000 resultaten meteen “limiet bereikt”, anders de overige pagina’s ophalen via offset
+    // implementeert IAccommodationSource: eerst pagina 1, bij >1000 resultaten "limiet bereikt" zodat de tegel gesplitst wordt.
+    // op maximale diepte, of bij minder dan 1000 resultaten, worden de overige pagina's opgehaald via offset (maximaal 1000 resultaten)
     public class BookingSource(FullSearch fullSearch, AvailabilityCalendar availabilityCalendar,
                                 HTML html, IOptions<ScraperOptions> options, ILogger<BookingSource> logger) : IAccommodationSource
     {
@@ -44,8 +45,10 @@ namespace Toeristenscraper.Scraper.SourceAbstraction.Booking
             var firstPage = FullSearchParser.Parse(firstDoc);
 
             // LimitReached wordt op true gezet wanneer een response de limiet van accommodatie-listings heeft bereikt
-            // wanneer true, wordt het zoekgebied opgesplitst en apart doorzocht.
-            if (firstPage.NbResultsTotal > FullSearch.MaxResults)
+            // wanneer true, wordt het zoekgebied opgesplitst en apart doorzocht (zolang de maximale depth nog niet bereikt is)
+            bool limitReached = firstPage.NbResultsTotal > FullSearch.MaxResults;
+
+            if (limitReached && tile.Depth < MaxDepth)
             {
                 return new TileSearchResult(new List<DiscoveredAccommodation>(), LimitReached: true);
             }
@@ -55,7 +58,9 @@ namespace Toeristenscraper.Scraper.SourceAbstraction.Booking
 
             // volgende pagina's ophalen: offset 100, 200, etc tot alle resultaten binnen zijn
             int offset = FullSearch.PageSize;
-            while (offset < firstPage.NbResultsTotal)
+            int maxOffset = FullSearch.MaxResults - FullSearch.PageSize; // Booking.com geeft een maximum van 1000 resultaten terug, dus offset mag niet hoger dan 900 zijn (100 per offset)
+           
+            while (offset < firstPage.NbResultsTotal && offset <= maxOffset)
             {
                 using JsonDocument doc = await fullSearch.GetPageAsync(tile, offset, ct);
                 FullSearchPage page = FullSearchParser.Parse(doc);
@@ -75,7 +80,7 @@ namespace Toeristenscraper.Scraper.SourceAbstraction.Booking
 
             logger.LogDebug("Booking.com: tile {TileName}: nbResultsTotal = {Total}, retrieved = {Count}",
             tile.Name, firstPage.NbResultsTotal, allAccommodations.Count);
-            return new TileSearchResult(allAccommodations, LimitReached: false);
+            return new TileSearchResult(allAccommodations, LimitReached: limitReached);
         }
 
         public async Task<IReadOnlyList<Availability>> GetAvailabilityAsync(DiscoveredAccommodation listing, CancellationToken ct)
@@ -86,22 +91,47 @@ namespace Toeristenscraper.Scraper.SourceAbstraction.Booking
             // lijst die alle dagen van alle requests samen bijhoudt
             List<Availability> allDays = new List<Availability>();
 
-            // eerste request is van de huidige dag (scrapedatum) tot 61 dagen vooruit, subsequente requests gebruiken 61 dagen later om de volgende set beschikbaarheidsdatums op te halen
+            // startdatums van alle kalenderrequests verzamelen om ze gelijktijdig uit te voeren. vanaf de scrapedatum tot een jaar vooruit, per 61 dagen (6 requests)
             DateOnly startDate = DateOnly.FromDateTime(DateTime.Today);
             DateOnly endDate = startDate.AddDays(365);
+            List<DateOnly> requestStartDates = new List<DateOnly>();
 
             while (startDate <= endDate)
             {
-                using JsonDocument payload = await availabilityCalendar.GetPageAsync(countryCode, pageName, startDate, ct);
-
-                var page = AvailabilityCalendarParser.Parse(payload);
-                allDays.AddRange(page.Calendars);
+                requestStartDates.Add(startDate);
 
                 // startdatum voor de volgende request instellen (61 dagen later als startdatum)
                 startDate = startDate.AddDays(AvailabilityCalendar.maxAmountOfDays);
             }
+
+            // alle kalenderrequests starten zonder await en toevoegen aan een task list, zodat ze gelijktijdig worden uitgevoerd
+            var availabilityTasks = new List<Task<IReadOnlyList<Availability>>>();
+            foreach (DateOnly requestStartDate in requestStartDates)
+            {
+                var result = GetCalendarPageAsync(countryCode, pageName, requestStartDate, ct);
+                availabilityTasks.Add(result);
+            }
+
+            // wachten tot alle requests klaar zijn. de resultaten komen terug in dezelfde volgorde als de startdatums, dus de dagen blijven op volgorde
+            IReadOnlyList<Availability>[] availabilityPages = await Task.WhenAll(availabilityTasks);
+
+            // de dagen van alle pagina's samenvoegen tot 1 lijst
+            foreach (IReadOnlyList<Availability> availabilityPage in availabilityPages)
+            {
+                allDays.AddRange(availabilityPage);
+            }
             return allDays;
         }
+
+        // haalt 1 kalenderpagina op (61 dagen vanaf startDate). wordt per startdatum aangeroepen, zodat alle kalenderrequests van een listing gelijktijdig uitgevoerd kunnen worden
+        private async Task<IReadOnlyList<Availability>> GetCalendarPageAsync(string countryCode, string pageName, DateOnly startDate, CancellationToken ct)
+        {
+            using JsonDocument payload = await availabilityCalendar.GetPageAsync(countryCode, pageName, startDate, ct);
+
+            var page = AvailabilityCalendarParser.Parse(payload);
+            return page.Calendars;
+        }
+
 
         public async Task<AccommodationDetails> GetDetailsAsync(DiscoveredAccommodation listing, IReadOnlyList<Availability> availability, CancellationToken ct)
         {

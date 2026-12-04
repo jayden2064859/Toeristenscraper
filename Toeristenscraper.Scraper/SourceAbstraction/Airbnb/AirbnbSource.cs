@@ -39,21 +39,25 @@ namespace Toeristenscraper.Scraper.SourceAbstraction.Airbnb
 
             var firstPage = StaysSearchParser.Parse(firstDoc);
 
-            // limiet bereikt = tegel opsplitsen
-            if (firstPage.PageCursors.Count >= StaysSearch.MaxPageCursors)
+            bool limitReached = firstPage.PageCursors.Count >= StaysSearch.MaxPageCursors;
+
+            // limiet bereikt = tegel opsplitsen (zolang maxdepth niet bereikt is)
+            if (limitReached && tile.Depth < MaxDepth)
             {
                 return new TileSearchResult(new List<DiscoveredAccommodation>(), LimitReached: true);
             }
             var allAccommodations = new List<DiscoveredAccommodation>();
             allAccommodations.AddRange(firstPage.Accommodations);
-            
+
+            // overige pagina's ophalen via de paginacursors uit de eerste response (cursor 0 is de eerste pagina, die is al opgehaald).
+            // Airbnb geeft maximaal 15 cursors terug, dus op maximale diepte worden maximaal 15 pagina's van 18 listings (270) opgehaald
             for (int i = 1; i < firstPage.PageCursors.Count; i++)
             {
                 using JsonDocument doc = await staysSearch.GetPageAsync(tile, firstPage.PageCursors[i], ct);
                 StaysSearchPage page = StaysSearchParser.Parse(doc);
                 allAccommodations.AddRange(page.Accommodations);
             }
-            return new TileSearchResult(allAccommodations, LimitReached: false);
+            return new TileSearchResult(allAccommodations, LimitReached: limitReached);
 
         }
         public async Task<IReadOnlyList<Availability>> GetAvailabilityAsync(DiscoveredAccommodation listing, CancellationToken ct)
