@@ -11,6 +11,8 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddRazorPages();
 
 builder.Services.AddScoped<AvailabilityDbService>();
+builder.Services.AddMemoryCache(); // grenzen van de kaart worden één keer opgehaald en in het geheugen bewaard
+builder.Services.AddScoped<RegionBoundaryDbService>();
 
 // connection naar Azure Key Vault (voor productie), dezelfde secrets als de scraper
 if (builder.Environment.IsProduction())

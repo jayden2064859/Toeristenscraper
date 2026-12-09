@@ -1,0 +1,17 @@
+{
+  "version": "3.0",
+  "defaultProvider": "unpkg",
+  "libraries": [
+    {
+      "library": "leaflet@1.9.4",
+      "destination": "wwwroot/lib/leaflet/",
+      "files": [
+        "dist/leaflet.css",
+        "dist/leaflet.js",
+        "src/images/layers.svg",
+        "src/images/logo.svg",
+        "src/images/marker.svg"
+      ]
+    }
+  ]
+}

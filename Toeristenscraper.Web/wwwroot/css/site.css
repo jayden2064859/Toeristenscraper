@@ -17,10 +17,6 @@ html {
   min-height: 100%;
 }
 
-body {
-  margin-bottom: 60px;
-}
-
 .form-floating > .form-control-plaintext::placeholder, .form-floating > .form-control::placeholder {
   color: var(--bs-secondary-color);
   text-align: end;
@@ -28,4 +24,23 @@ body {
 
 .form-floating > .form-control-plaintext:focus::placeholder, .form-floating > .form-control:focus::placeholder {
   text-align: start;
+}
+
+.map-label {
+    background: transparent;
+    border: none;
+    box-shadow: none;
+    font-weight: 600;
+    font-size: 12px;
+    color: #222;
+    text-shadow: 0 0 3px #fff, 0 0 3px #fff;
+}
+
+    .map-label::before {
+        display: none;
+    }
+
+/* labels op de kaart verbergen zolang er te ver is uitgezoomd */
+.hide-labels .map-label {
+    display: none;
 }

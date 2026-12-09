@@ -7,17 +7,22 @@ using Toeristenscraper.Analytics.DTOs;
 using Toeristenscraper.Analytics.Models;
 using Microsoft.AspNetCore.Mvc.Rendering;
 using Toeristenscraper.Data.Entities;
+using NetTopologySuite.Geometries;
+using NetTopologySuite.IO.Converters;
+using System.Text.Json;
 
 namespace Toeristenscraper.Web.Pages
 {
-    // testpagina om de drie kerninzichten met een gekozen filter te tonen
+    // pagina met de kaart en de drie kerninzichten voor de gekozen filters
     public class IndexModel : PageModel
     {
         private readonly AvailabilityDbService _dbService;
+        private readonly RegionBoundaryDbService _boundaryService;
 
-        public IndexModel(AvailabilityDbService dbService)
+        public IndexModel(AvailabilityDbService dbService, RegionBoundaryDbService boundaryService)
         {
             _dbService = dbService;
+            _boundaryService = boundaryService;
         }
 
 
@@ -26,7 +31,7 @@ namespace Toeristenscraper.Web.Pages
         public DateOnly MinDate { get; set; } // vroegste nacht die gekozen kan worden
         public DateOnly MaxDate { get; set; } // laatste nacht die gekozen kan worden
         public DateOnly LatestScrapingDate { get; set; }
-       
+
         // filter komt uit de querystring van het formulier (method="get")
         [BindProperty(SupportsGet = true)]
         public InsightFilter Filter { get; set; } = new InsightFilter();
@@ -34,11 +39,13 @@ namespace Toeristenscraper.Web.Pages
         private static readonly CultureInfo Dutch = new CultureInfo("nl-NL");
         public bool HasData { get; set; }
         public List<string> RegionNames { get; set; } = new List<string>();
+        public List<SelectListItem> RegionOptions { get; set; } = new List<SelectListItem>(); // keuzelijst gebied: de waarde is de naam of sleutel, de tekst is wat de gebruiker ziet
         public List<SelectListItem> GroupByOptions { get; set; } = new List<SelectListItem>();
         public TotalOccupancyDTO? Total { get; set; }
         public List<RegionOccupancyDTO> PerRegion { get; set; } = new List<RegionOccupancyDTO>();
         public List<MonthOccupancyDTO> PerMonth { get; set; } = new List<MonthOccupancyDTO>();
         public InsightMetadata? Metadata { get; set; }
+        public string MapData { get; set; } = string.Empty; // GeoJSON voor de kaart
 
         public async Task OnGetAsync()
         {
@@ -80,6 +87,12 @@ namespace Toeristenscraper.Web.Pages
                 Filter.RegionName = null;
             }
 
+            // bij woonplaatsen is de waarde 'woonplaats|gemeente', op het scherm 'woonplaats (gemeente)'
+            foreach (string regionName in RegionNames)
+            {
+                RegionOptions.Add(new SelectListItem(RegionKey.GetFullRegionNameForUI(regionName), regionName));
+            }
+
             // opdelen kan alleen in hetzelfde of een kleiner niveau dan het gekozen gebiedsniveau
             if (Filter.GroupByRegionLevel > Filter.RegionLevel)
             {
@@ -99,6 +112,7 @@ namespace Toeristenscraper.Web.Pages
             PerRegion = OccupancyCalculator.CalculatePerRegion(dayCounts, Filter.GroupByRegionLevel);
             PerMonth = OccupancyCalculator.CalculatePerMonth(dayCounts);
             Metadata = new InsightMetadata(Filter, dayCounts, ObservationOffsetDays);
+            MapData = await BuildMapDataAsync();
         }
 
         // gerealiseerde bezetting: nachten vanaf de eerste nacht met een observatie tot en met de laatste scrapedag
@@ -163,6 +177,86 @@ namespace Toeristenscraper.Web.Pages
             }
         }
 
+        // GeoJSON voor de kaart: de gebieden uit 'Per gebied' gekleurd, en bij een gekozen gebied ook de rand daarvan en de buren in grijs
+        private async Task<string> BuildMapDataAsync()
+        {
+            List<object> features = new List<object>();
+
+            // 1. de gebieden uit de tabel 'Per gebied', op het niveau van 'Opdelen per'
+            Dictionary<string, Geometry> groupBoundaries = await _boundaryService.GetBoundariesAsync(Filter.GroupByRegionLevel);
+            foreach (RegionOccupancyDTO region in PerRegion)
+            {
+                string key = region.RegionName;
+                if (region.Municipality != null)
+                {
+                    key = RegionKey.CreateRegionKey(region.RegionName, region.Municipality);
+                }
+
+                Geometry? geometry = groupBoundaries.GetValueOrDefault(key);
+                if (geometry == null) // bijv 'Onbekend', daar bestaat geen vorm van
+                {
+                    continue;
+                }
+
+                string tooltip = FormatRegion(region) + ": " + FormatRate(region.OccupancyRate) + " van " + region.AccommodationCount + " accommodaties";
+                string label = region.RegionName + " " + FormatRate(region.OccupancyRate); // kort label op het vlak zelf
+                features.Add(CreateFeature(geometry, "area", key, label, tooltip, region.OccupancyRate, region.AccommodationCount));
+            }
+
+            // 2. bij een gekozen gebied: de rand van dat gebied en de buren op hetzelfde niveau
+            if (Filter.RegionName != null)
+            {
+                Dictionary<string, Geometry> levelBoundaries = await _boundaryService.GetBoundariesAsync(Filter.RegionLevel);
+
+                Geometry? selectedGeometry = levelBoundaries.GetValueOrDefault(Filter.RegionName);
+                if (selectedGeometry != null)
+                {
+                    string selectedName = RegionKey.GetFullRegionNameForUI(Filter.RegionName);
+                    features.Add(CreateFeature(selectedGeometry, "selected", Filter.RegionName, selectedName, selectedName, null, 0));
+                }
+
+                List<string> neighbourKeys = await _boundaryService.GetNeighbourKeysAsync(Filter.RegionLevel, Filter.RegionName);
+                foreach (string neighbourKey in neighbourKeys)
+                {
+                    Geometry? neighbourGeometry = levelBoundaries.GetValueOrDefault(neighbourKey);
+                    if (neighbourGeometry == null)
+                    {
+                        continue;
+                    }
+
+                    // een buur zonder listings staat niet in de keuzelijst, die is wel zichtbaar maar niet klikbaar
+                    string neighbourName = RegionKey.GetFullRegionNameForUI(neighbourKey);
+                    string kind = "neighbour";
+                    string tooltip = neighbourName;
+                    if (!RegionNames.Contains(neighbourKey))
+                    {
+                        kind = "neighbourNoData";
+                        tooltip = neighbourName + ", geen data";
+                    }
+                    features.Add(CreateFeature(neighbourGeometry, kind, neighbourKey, neighbourName, tooltip, null, 0));
+                }
+            }
+
+            // GeoJsonConverterFactory zet de vormen van NetTopologySuite om naar GeoJSON
+            JsonSerializerOptions jsonOptions = new JsonSerializerOptions();
+            jsonOptions.Converters.Add(new GeoJsonConverterFactory());
+
+            var featureCollection = new { type = "FeatureCollection", features = features };
+            return JsonSerializer.Serialize(featureCollection, jsonOptions);
+        }
+        
+        // één vlak op de kaart: de vorm uit PostGIS, met de gegevens die de kaart nodig heeft voor kleur, label, infovak en klik
+        private static object CreateFeature(Geometry geometry, string kind, string key, string label, string tooltip, decimal? rate, int count)
+        {
+            var feature = new
+            {
+                type = "Feature",
+                geometry = geometry,
+                properties = new { kind, key, label, tooltip, rate, count }
+            };
+            return feature;
+        }
+
         // bezettingsgraad als percentage, of een streepje als er geen data is
         public string FormatRate(decimal? rate)
         {
@@ -170,20 +264,17 @@ namespace Toeristenscraper.Web.Pages
             {
                 return "-";
             }
-            return rate.Value.ToString("P1");
+            return rate.Value.ToString("P1", Dutch);
         }
 
-        // platformnaam bij een id, voor de tabel per gebied
-        public string GetPlatformName(int platformId)
+        // gebiedsnaam voor de tabel, bij woonplaatsen met de gemeente erachter
+        public string FormatRegion(RegionOccupancyDTO region)
         {
-            foreach (Platform platform in Platforms)
+            if (region.Municipality == null)
             {
-                if (platform.PlatformId == platformId)
-                {
-                    return platform.PlatformName;
-                }
+                return region.RegionName;
             }
-            return platformId.ToString();
+            return region.RegionName + " (" + region.Municipality + ")";
         }
 
         public string FormatMonth(int year, int month)

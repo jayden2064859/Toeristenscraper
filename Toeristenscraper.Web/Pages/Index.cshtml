@@ -11,132 +11,157 @@
     return;
 }
 
-<form method="get" class="bg-light border rounded p-3 mb-4">
-    <div class="row g-3">
-        <div class="col-md-4">
-            <label class="form-label small text-muted">Soort inzicht</label>
-            <select class="form-select" asp-for="Filter.InsightType" asp-items="Html.GetEnumSelectList<InsightType>()"
-                    onchange="this.form.elements['Filter.FromDate'].value = ''; this.form.elements['Filter.ToDate'].value = ''; this.form.submit();"></select>
-        </div>
-        @if (Model.Filter.InsightType == InsightType.ForwardBookings)
-        {
-            <div class="col-md-4">
-                <label class="form-label small text-muted">Peildatum</label>
-                <input type="date" class="form-control" name="Filter.ReferenceDate" value="@Model.Filter.ReferenceDate?.ToString("yyyy-MM-dd")"
-                       min="@Model.FirstScrapingDate.ToString("yyyy-MM-dd")" max="@Model.LatestScrapingDate.ToString("yyyy-MM-dd")" />
+<link rel="stylesheet" href="~/lib/leaflet/dist/leaflet.css" />
+
+<div class="row g-4 mb-4">
+    <!-- kaart -->
+    <div class="col-xl-6 col-lg-6 d-flex">
+        <div id="map" class="border rounded flex-grow-1" style="min-height: 500px;"
+             data-region-level="@((int)Model.Filter.RegionLevel)" data-group-by="@((int)Model.Filter.GroupByRegionLevel)"></div>
+    </div>
+
+    <!-- filters en kerncijfer -->
+    <div class="col-xl-6 col-lg-6">
+        <form method="get" class="bg-light border rounded p-3 mb-3">
+            <div class="row g-2">
+                <div class="col-12">
+                    <label class="form-label small text-muted mb-1">Soort inzicht</label>
+                    <select class="form-select" asp-for="Filter.InsightType" asp-items="Html.GetEnumSelectList<InsightType>()"
+                            onchange="this.form.elements['Filter.FromDate'].value = ''; this.form.elements['Filter.ToDate'].value = ''; this.form.submit();"></select>
+                </div>
+                @if (Model.Filter.InsightType == InsightType.ForwardBookings)
+                {
+                    <div class="col-12">
+                        <label class="form-label small text-muted mb-1">Peildatum</label>
+                        <input type="date" class="form-control" name="Filter.ReferenceDate" value="@Model.Filter.ReferenceDate?.ToString("yyyy-MM-dd")"
+                               min="@Model.FirstScrapingDate.ToString("yyyy-MM-dd")" max="@Model.LatestScrapingDate.ToString("yyyy-MM-dd")" />
+                    </div>
+                }
+                <div class="col-6">
+                    <label class="form-label small text-muted mb-1">Gebiedsniveau</label>
+                    <select class="form-select" asp-for="Filter.RegionLevel" asp-items="Html.GetEnumSelectList<RegionLevel>()"
+                            onchange="this.form.elements['Filter.RegionName'].value = ''; this.form.submit();"></select>
+                </div>
+                <div class="col-6">
+                    <label class="form-label small text-muted mb-1">Opdelen per</label>
+                    <select class="form-select" asp-for="Filter.GroupByRegionLevel" asp-items="Model.GroupByOptions"></select>
+                </div>
+                <div class="col-12">
+                    <label class="form-label small text-muted mb-1">Gebiedsnaam</label>
+                    <select class="form-select" asp-for="Filter.RegionName" asp-items="Model.RegionOptions">
+                        <option value="">Alle gebieden</option>
+                    </select>
+                </div>
+                <div class="col-6">
+                    <label class="form-label small text-muted mb-1">Van</label>
+                    <input type="date" class="form-control" name="Filter.FromDate" value="@Model.Filter.FromDate.ToString("yyyy-MM-dd")"
+                           min="@Model.MinDate.ToString("yyyy-MM-dd")" max="@Model.MaxDate.ToString("yyyy-MM-dd")" />
+                </div>
+                <div class="col-6">
+                    <label class="form-label small text-muted mb-1">Tot en met</label>
+                    <input type="date" class="form-control" name="Filter.ToDate" value="@Model.Filter.ToDate.ToString("yyyy-MM-dd")"
+                           min="@Model.MinDate.ToString("yyyy-MM-dd")" max="@Model.MaxDate.ToString("yyyy-MM-dd")" />
+                </div>
+                <div class="col-8">
+                    <label class="form-label small text-muted mb-1">Platform</label>
+                    <select class="form-select" asp-for="Filter.PlatformId" asp-items='new SelectList(Model.Platforms, "PlatformId", "PlatformName")'></select>
+                </div>
+                <div class="col-4 d-flex align-items-end">
+                    <button type="submit" class="btn btn-primary w-100">Bereken</button>
+                </div>
             </div>
-        }
-        <div class="col-md-4">
-            <label class="form-label small text-muted">Gebiedsniveau</label>
-            <select class="form-select" asp-for="Filter.RegionLevel" asp-items="Html.GetEnumSelectList<RegionLevel>()"
-                    onchange="this.form.elements['Filter.RegionName'].value = ''; this.form.submit();"></select>
-        </div>
-        <div class="col-md-4">
-            <label class="form-label small text-muted">Gebiedsnaam</label>
-            <select class="form-select" asp-for="Filter.RegionName" asp-items="new SelectList(Model.RegionNames)">
-                <option value="">Alle gebieden</option>
-            </select>
-        </div>
-        <div class="col-md-4">
-            <label class="form-label small text-muted">Opdelen per</label>
-            <select class="form-select" asp-for="Filter.GroupByRegionLevel" asp-items="Model.GroupByOptions"></select>
-        </div>
+        </form>
+        <div class="border rounded p-3">
+            <div class="d-flex justify-content-between align-items-start">
+                <div class="display-6">@Model.FormatRate(Model.Total!.OccupancyRate)</div>
 
-        <div class="col-md-4">
-            <label class="form-label small text-muted">Van</label>
-            <input type="date" class="form-control" name="Filter.FromDate" value="@Model.Filter.FromDate.ToString("yyyy-MM-dd")"
-                   min="@Model.MinDate.ToString("yyyy-MM-dd")" max="@Model.MaxDate.ToString("yyyy-MM-dd")" />
-        </div>
-        <div class="col-md-4">
-            <label class="form-label small text-muted">Tot en met</label>
-            <input type="date" class="form-control" name="Filter.ToDate" value="@Model.Filter.ToDate.ToString("yyyy-MM-dd")"
-                   min="@Model.MinDate.ToString("yyyy-MM-dd")" max="@Model.MaxDate.ToString("yyyy-MM-dd")" />
-        </div>
-        <div class="col-md-4">
-            <label class="form-label small text-muted">Platform</label>
-            <select class="form-select" asp-for="Filter.PlatformId" asp-items='new SelectList(Model.Platforms, "PlatformId", "PlatformName")'></select>
-        </div>
-    </div>
-    <div class="text-end mt-3">
-        <button type="submit" class="btn btn-primary">Bereken</button>
-    </div>
-</form>
+                <!-- knopje dat de herleidbaarheid van het inzicht toont (NFR-07) -->
+                <button type="button" class="btn btn-outline-secondary btn-sm rounded-circle fw-bold" style="width: 32px; height: 32px;"
+                        data-bs-toggle="collapse" data-bs-target="#metadata" aria-expanded="false" aria-controls="metadata"
+                        title="Waar is dit inzicht op gebaseerd?">
+                    i
+                </button>
+            </div>
+            <div class="text-muted">gemiddelde bezettingsgraad van @Model.Total.AccommodationCount accommodaties</div>
+            <div class="text-muted small">gemiddeld @Model.Total.AverageObservedDays?.ToString("0.0") geobserveerde dagen per accommodatie</div>
 
-<div class="mb-4">
-    <div class="display-6">@Model.FormatRate(Model.Total!.OccupancyRate)</div>
-    <div class="text-muted">gemiddelde bezettingsgraad van @Model.Total.AccommodationCount accommodaties</div>
-    <div class="text-muted small">gemiddeld @Model.Total.AverageObservedDays?.ToString("0.0") geobserveerde dagen per accommodatie</div>
-</div>
-
-<div class="row g-4">
-    <div class="col-lg-7">
-        <h2 class="h5">Per gebied</h2>
-        <table class="table table-sm">
-            <thead>
-                <tr>
-                    <th>Gebied</th>
-                    <th class="text-end">Accommodaties</th>
-                    <th class="text-end">Bezettingsgraad</th>
-                </tr>
-            </thead>
-            <tbody id="regionRows">
-                @foreach (var region in Model.PerRegion)
-                {
-                    <tr>
-                        <td>@region.RegionName</td>
-                        <td class="text-end">@region.AccommodationCount</td>
-                        <td class="text-end">@Model.FormatRate(region.OccupancyRate)</td>
-                    </tr>
-                }
-            </tbody>
-            <tfoot>
-                <tr class="fw-semibold">
-                    <td>Totaal</td>
-                    <td class="text-end">@Model.Total.AccommodationCount</td>
-                    <td class="text-end">@Model.FormatRate(Model.Total.OccupancyRate)</td>
-                </tr>
-            </tfoot>
-        </table>
-        <div id="regionPager" class="d-flex justify-content-between align-items-center">
-            <button type="button" id="regionPrev" class="btn btn-outline-secondary btn-sm">&lsaquo; Vorige</button>
-            <span id="regionPageText" class="small text-muted"></span>
-            <button type="button" id="regionNext" class="btn btn-outline-secondary btn-sm">Volgende &rsaquo;</button>
+            <!-- metadata, alleen zichtbaar na een klik op het knopje -->
+            <div class="collapse" id="metadata">
+                <div class="small text-muted border-top mt-3 pt-2">
+                    Gebaseerd op scrapedagen @Model.FormatDate(Model.Metadata!.FirstScrapingDate) t/m @Model.FormatDate(Model.Metadata.LastScrapingDate),
+                    observatiemoment @Model.Metadata.ObservationOffsetDays dagen vóór de nacht.
+                    @if (Model.Metadata.Filter.InsightType == InsightType.ForwardBookings)
+                    {
+                        <text>Vooruitboekingen met peildatum @Model.FormatDate(Model.Metadata.Filter.ReferenceDate).</text>
+                    }
+                    Berekend op @Model.FormatDateTime(Model.Metadata.CalculatedAt), applicatieversie @Model.Metadata.ApplicationVersion.
+                </div>
+            </div>
         </div>
-    </div>
+        <!-- de tabellen met de exacte getallen -->
+        <div class="row g-3 mt-1">
+            <div class="col-md-7 small">
+                <h2 class="h6">Per gebied</h2>
+                <table class="table table-sm">
+                    <thead>
+                        <tr>
+                            <th>Gebied</th>
+                            <th class="text-end">Accommodaties</th>
+                            <th class="text-end">Bezettingsgraad</th>
+                        </tr>
+                    </thead>
+                    <tbody id="regionRows">
+                        @foreach (var region in Model.PerRegion)
+                        {
+                            <tr>
+                                <td>@Model.FormatRegion(region)</td>
+                                <td class="text-end">@region.AccommodationCount</td>
+                                <td class="text-end">@Model.FormatRate(region.OccupancyRate)</td>
+                            </tr>
+                        }
+                    </tbody>
+                    <tfoot>
+                        <tr class="fw-semibold">
+                            <td>Totaal</td>
+                            <td class="text-end">@Model.Total.AccommodationCount</td>
+                            <td class="text-end">@Model.FormatRate(Model.Total.OccupancyRate)</td>
+                        </tr>
+                    </tfoot>
+                </table>
+                <div id="regionPager" class="d-flex justify-content-between align-items-center">
+                    <button type="button" id="regionPrev" class="btn btn-outline-secondary btn-sm">&lsaquo; Vorige</button>
+                    <span id="regionPageText" class="small text-muted"></span>
+                    <button type="button" id="regionNext" class="btn btn-outline-secondary btn-sm">Volgende &rsaquo;</button>
+                </div>
+            </div>
 
-    <div class="col-lg-5">
-        <h2 class="h5">Per maand</h2>
-        <table class="table table-sm">
-            <thead>
-                <tr>
-                    <th>Maand</th>
-                    <th class="text-end">Accommodaties</th>
-                    <th class="text-end">Bezettingsgraad</th>
-                </tr>
-            </thead>
-            <tbody>
-                @foreach (var month in Model.PerMonth)
-                {
-                    <tr>
-                        <td>@Model.FormatMonth(month.Year, month.Month)</td>
-                        <td class="text-end">@month.AccommodationCount</td>
-                        <td class="text-end">@Model.FormatRate(month.OccupancyRate)</td>
-                    </tr>
-                }
-            </tbody>
-        </table>
+            <div class="col-md-5 small">
+                <h2 class="h6">Per maand</h2>
+                <table class="table table-sm">
+                    <thead>
+                        <tr>
+                            <th>Maand</th>
+                            <th class="text-end">Accommodaties</th>
+                            <th class="text-end">Bezettingsgraad</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var month in Model.PerMonth)
+                        {
+                            <tr>
+                                <td>@Model.FormatMonth(month.Year, month.Month)</td>
+                                <td class="text-end">@month.AccommodationCount</td>
+                                <td class="text-end">@Model.FormatRate(month.OccupancyRate)</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
     </div>
 </div>
 
-<p class="small fw-bold mt-4">
-    Gebaseerd op scrapedagen @Model.FormatDate(Model.Metadata!.FirstScrapingDate) t/m @Model.FormatDate(Model.Metadata.LastScrapingDate),
-    observatiemoment @Model.Metadata.ObservationOffsetDays dagen vóór de nacht.
-    @if (Model.Metadata.Filter.InsightType == InsightType.ForwardBookings)
-    {
-        <text>Vooruitboekingen met peildatum @Model.FormatDate(Model.Metadata.Filter.ReferenceDate).</text>
-    }
-    Berekend op @Model.FormatDateTime(Model.Metadata.CalculatedAt), applicatieversie @Model.Metadata.ApplicationVersion.
-</p>
+<script type="application/json" id="mapData">@Html.Raw(Model.MapData)</script>
 
 @section Scripts {
     <script>
@@ -166,5 +191,163 @@
         } else {
             showPage(1);
         }
+    </script>
+
+    <script src="~/lib/leaflet/dist/leaflet.js"></script>
+    <script>
+        // kaart van de inzichten: gebieden gekleurd op bezettingsgraad, het gekozen gebied met een dikke rand en de buren in grijs
+        const mapData = JSON.parse(document.getElementById('mapData').textContent);
+        const mapElement = document.getElementById('map');
+        const groupByLevel = parseInt(mapElement.dataset.groupBy); // 1 = woonplaats, 2 = gemeente, 3 = provincie
+        const regionLevel = parseInt(mapElement.dataset.regionLevel);
+        const minAccommodations = 10; // minder accommodaties geeft geen betrouwbaar percentage, dat vlak wordt grijs
+        const labelZoom = 11; // labels pas tonen vanaf dit zoomniveau, 0 = altijd (heel Nederland is ongeveer 7, een gemeente ongeveer 10)
+
+        // Nederland, met wat ruimte eromheen. Verder uitzoomen of wegschuiven kan niet
+        const netherlands = L.latLngBounds([50.70, 3.30], [53.60, 7.25]);
+        const map = L.map('map', { maxBounds: netherlands.pad(0.15), maxBoundsViscosity: 1.0, zoomSnap: 0.5 });
+        map.setMinZoom(map.getBoundsZoom(netherlands));
+
+        // achtergrondkaart van PDOK (BRT-achtergrondkaart grijs)
+        L.tileLayer('https://service.pdok.nl/brt/achtergrondkaart/wmts/v2_0/grijs/EPSG:3857/{z}/{x}/{y}.png', {
+            maxZoom: 19,
+            attribution: 'Kaartgegevens &copy; Kadaster'
+        }).addTo(map);
+
+        // kleur per klasse van 20 procentpunt, van licht (laag) naar donker (hoog)
+        function getColor(properties) {
+            if (properties.count < minAccommodations) {
+                return '#bdbdbd';
+            }
+            const rate = properties.rate;
+            if (rate < 0.2) return '#eff3ff';
+            if (rate < 0.4) return '#bdd7e7';
+            if (rate < 0.6) return '#6baed6';
+            if (rate < 0.8) return '#3182bd';
+            return '#08519c';
+        }
+
+        function getStyle(feature) {
+            const kind = feature.properties.kind;
+            if (kind === 'selected') {
+                return { color: '#222222', weight: 3, fill: false };
+            }
+            if (kind === 'neighbour') {
+                return { color: '#888888', weight: 1, fillColor: '#d9d9d9', fillOpacity: 0.5 };
+            }
+            if (kind === 'neighbourNoData') {
+                return { color: '#aaaaaa', weight: 1, fillColor: '#eeeeee', fillOpacity: 0.3 };
+            }
+            return { color: '#ffffff', weight: 1, fillColor: getColor(feature.properties), fillOpacity: 0.8 };
+        }
+
+        // terugknop 
+        if (mapData.features.some(function (f) { return f.properties.kind === 'selected'; })) {
+            const back = L.control({ position: 'topleft' });
+            back.onAdd = function () {
+                const button = L.DomUtil.create('button', 'btn btn-light border btn-sm');
+                button.type = 'button';
+                button.innerHTML = '&lsaquo; Terug';
+                L.DomEvent.disableClickPropagation(button);
+                button.addEventListener('click', function () { history.back(); });
+                return button;
+            };
+            back.addTo(map);
+        }
+
+        // klikken: dezelfde filters in de URL, alleen het gebied verandert. Periode, platform en peildatum blijven staan
+        function openRegion(regionLevel, regionName, groupBy) {
+            const params = new URLSearchParams(window.location.search);
+            params.set('Filter.RegionLevel', regionLevel);
+            params.set('Filter.RegionName', regionName);
+            params.set('Filter.GroupByRegionLevel', groupBy);
+            window.location.search = params.toString();
+        }
+
+        function onEachFeature(feature, layer) {
+            const properties = feature.properties;
+
+            // buren hebben geen label: hun naam verschijnt bij aanwijzen
+            if (properties.kind === 'neighbour' || properties.kind === 'neighbourNoData') {
+                layer.bindTooltip(properties.tooltip, { sticky: true });
+            }
+
+            // aanwijzen: het vlak licht op
+            layer.on('mouseover', function () {
+                if (properties.kind !== 'selected') {
+                    layer.setStyle({ weight: 3, color: '#333333' });
+                }
+            });
+            layer.on('mouseout', function () {
+                layer.setStyle(getStyle(feature));
+            });
+
+            if (properties.kind === 'area') {
+                // inzoomen: het aangeklikte gebied wordt het gekozen gebied, opgedeeld in het niveau eronder (woonplaats blijft woonplaats)
+                const lowerLevel = Math.max(1, groupByLevel - 1);
+                layer.on('click', function () { openRegion(groupByLevel, properties.key, lowerLevel); });
+            }
+
+            if (properties.kind === 'neighbour') {
+                // een buur ligt op hetzelfde niveau als het gekozen gebied, de opdeling blijft gelijk
+                layer.on('click', function () { openRegion(regionLevel, properties.key, groupByLevel); });
+            }
+        }
+
+        // drie lagen, zodat de dikke rand van het gekozen gebied altijd bovenop ligt
+        function createLayer(kinds) {
+            return L.geoJSON(mapData, {
+                filter: function (feature) { return kinds.includes(feature.properties.kind); },
+                style: getStyle,
+                onEachFeature: onEachFeature
+            }).addTo(map);
+        }
+        createLayer(['neighbour', 'neighbourNoData']);
+        const areaLayer = createLayer(['area']);
+        const selectedLayer = createLayer(['selected']);
+
+        // inzoomen op het gekozen gebied, anders op alle gebieden met data, anders heel Nederland
+        if (selectedLayer.getLayers().length > 0) {
+            map.fitBounds(selectedLayer.getBounds(), { padding: [20, 20] });
+        } else if (areaLayer.getLayers().length > 0) {
+            map.fitBounds(areaLayer.getBounds(), { padding: [20, 20] });
+        } else {
+            map.fitBounds(netherlands);
+        }
+
+        // legenda rechtsonder
+        const legend = L.control({ position: 'bottomright' });
+        legend.onAdd = function () {
+            const div = L.DomUtil.create('div', 'bg-white border rounded p-2 small');
+            const classes = [
+                ['#eff3ff', '0 tot 20%'], ['#bdd7e7', '20 tot 40%'], ['#6baed6', '40 tot 60%'],
+                ['#3182bd', '60 tot 80%'], ['#08519c', '80 tot 100%'], ['#bdbdbd', 'minder dan ' + minAccommodations + ' accommodaties']
+            ];
+            let html = '<strong>Bezettingsgraad</strong><br>';
+            for (const item of classes) {
+                html += '<span style="display:inline-block;width:12px;height:12px;background:' + item[0] + ';margin-right:6px;"></span>' + item[1] + '<br>';
+            }
+            div.innerHTML = html;
+            return div;
+        };
+        legend.addTo(map);
+
+        // uitgezoomd: labels verborgen, de cijfers verschijnen bij aanwijzen. Ingezoomd: labels zichtbaar, geen dubbele tooltip
+        function updateLabels() {
+            const showLabels = map.getZoom() >= labelZoom;
+            mapElement.classList.toggle('hide-labels', !showLabels);
+            areaLayer.eachLayer(function (layer) {
+                layer.unbindTooltip();
+                if (showLabels) {
+                    const properties = layer.feature.properties;
+                    layer.bindTooltip(properties.label + '<br><span class="fw-normal">' + properties.count + ' accommodaties</span>',
+                        { permanent: true, direction: 'center', className: 'map-label' });
+                } else {
+                    layer.bindTooltip(layer.feature.properties.tooltip, { sticky: true });
+                }
+            });
+        }
+        map.on('zoomend', updateLabels);
+        updateLabels();
     </script>
 }

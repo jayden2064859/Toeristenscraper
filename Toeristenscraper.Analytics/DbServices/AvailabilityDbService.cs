@@ -62,11 +62,16 @@ namespace Toeristenscraper.Analytics.DbServices
             query = query.Where(a => a.AccommodationListing.PlatformId == filter.PlatformId);
            
             // 4. welk gebied 
-            if (filter.RegionName != null) // alleen accommodaties ophalen uit de specifiek meegegeven gebiedsnaam (bijv 'Heerlen', of 'Limburg") 
+            if (filter.RegionName != null) // alleen accommodaties uit het gekozen gebied ophalen (bijv 'Heerlen', 'Limburg' of bij woonplaatsen 'Oosterend|Texel')
             {
+                // woonplaatsen komen binnen als 'woonplaats|gemeente', dus bij woonplaatsniveau moet de naam gesplitst worden om de query te kunnen uitvoeren
                 if (filter.RegionLevel == RegionLevel.City)
                 {
-                    query = query.Where(a => a.AccommodationListing.City == filter.RegionName);
+                    string[] regionParts = RegionKey.SplitRegionKey(filter.RegionName);
+                    string cityName = regionParts[0];
+                    string municipalityName = regionParts[1];
+
+                    query = query.Where(a => a.AccommodationListing.City == cityName && a.AccommodationListing.Municipality == municipalityName);
                 }
 
                 else if (filter.RegionLevel == RegionLevel.Municipality)
@@ -186,12 +191,26 @@ namespace Toeristenscraper.Analytics.DbServices
         // alle bestaande gebiedsnamen op het gekozen niveau, voor de keuzelijst in de presentatielaag
         public async Task<List<string>> GetRegionNamesAsync(RegionLevel regionLevel)
         {
-            IQueryable<string?> names;
+            // wanneer woonplaatsniveau gekozen wordt, worden alle unieke woonplaats/gemeente combinaties opgehaald
             if (regionLevel == RegionLevel.City)
             {
-                names = _context.AccommodationListing.Select(l => l.City);
+                var uniqueCityMunicipalityPairs = await _context.AccommodationListing
+                    .Select(l => new { l.City, l.Municipality })
+                    .Where(p => p.City != null && p.Municipality != null)
+                    .Distinct()
+                    .ToListAsync();
+
+                List<string> regionKeys = new List<string>();
+                foreach (var pair in uniqueCityMunicipalityPairs)
+                {
+                    regionKeys.Add(RegionKey.CreateRegionKey(pair.City!, pair.Municipality!));
+                }
+                regionKeys.Sort();
+                return regionKeys;
             }
-            else if (regionLevel == RegionLevel.Municipality)
+
+            IQueryable<string?> names;
+            if (regionLevel == RegionLevel.Municipality)
             {
                 names = _context.AccommodationListing.Select(l => l.Municipality);
             }
