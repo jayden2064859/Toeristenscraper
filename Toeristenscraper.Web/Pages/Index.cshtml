@@ -15,10 +15,11 @@
 
 <div class="row g-4 mb-4">
     <!-- kaart -->
-    <div class="col-xl-6 col-lg-6 d-flex">
-        <div id="map" class="border rounded flex-grow-1" style="min-height: 500px;"
+    <div class="col-xl-6 col-lg-6">
+        <div id="map" class="border rounded" style="height: calc(100vh - 2rem); min-height: 500px;"
              data-region-level="@((int)Model.Filter.RegionLevel)" data-group-by="@((int)Model.Filter.GroupByRegionLevel)"></div>
     </div>
+
 
     <!-- filters en kerncijfer -->
     <div class="col-xl-6 col-lg-6">
