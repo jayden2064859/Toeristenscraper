@@ -10,6 +10,7 @@ using Toeristenscraper.Data.Entities;
 using NetTopologySuite.Geometries;
 using NetTopologySuite.IO.Converters;
 using System.Text.Json;
+using NetTopologySuite.Operation.Union;
 
 namespace Toeristenscraper.Web.Pages
 {
@@ -112,7 +113,7 @@ namespace Toeristenscraper.Web.Pages
             PerRegion = OccupancyCalculator.CalculatePerRegion(dayCounts, Filter.GroupByRegionLevel);
             PerMonth = OccupancyCalculator.CalculatePerMonth(dayCounts);
             Metadata = new InsightMetadata(Filter, dayCounts, ObservationOffsetDays);
-            MapData = await BuildMapDataAsync();
+            MapData = await BuildMapDataAsync(dayCounts);
         }
 
         // gerealiseerde bezetting: nachten vanaf de eerste nacht met een observatie tot en met de laatste scrapedag
@@ -175,74 +176,6 @@ namespace Toeristenscraper.Web.Pages
             {
                 Filter.ToDate = Filter.FromDate;
             }
-        }
-
-        // GeoJSON voor de kaart: de gebieden uit 'Per gebied' gekleurd, en bij een gekozen gebied ook de rand daarvan en de buren in grijs
-        private async Task<string> BuildMapDataAsync()
-        {
-            List<object> features = new List<object>();
-
-            // 1. de gebieden uit de tabel 'Per gebied', op het niveau van 'Opdelen per'
-            Dictionary<string, Geometry> groupBoundaries = await _boundaryService.GetBoundariesAsync(Filter.GroupByRegionLevel);
-            foreach (RegionOccupancyDTO region in PerRegion)
-            {
-                string key = region.RegionName;
-                if (region.Municipality != null)
-                {
-                    key = RegionKey.CreateRegionKey(region.RegionName, region.Municipality);
-                }
-
-                Geometry? geometry = groupBoundaries.GetValueOrDefault(key);
-                if (geometry == null) // bijv 'Onbekend', daar bestaat geen vorm van
-                {
-                    continue;
-                }
-
-                string tooltip = FormatRegion(region) + ": " + FormatRate(region.OccupancyRate) + " van " + region.AccommodationCount + " accommodaties";
-                string label = region.RegionName + " " + FormatRate(region.OccupancyRate); // kort label op het vlak zelf
-                features.Add(CreateFeature(geometry, "area", key, label, tooltip, region.OccupancyRate, region.AccommodationCount));
-            }
-
-            // 2. bij een gekozen gebied: de rand van dat gebied en de buren op hetzelfde niveau
-            if (Filter.RegionName != null)
-            {
-                Dictionary<string, Geometry> levelBoundaries = await _boundaryService.GetBoundariesAsync(Filter.RegionLevel);
-
-                Geometry? selectedGeometry = levelBoundaries.GetValueOrDefault(Filter.RegionName);
-                if (selectedGeometry != null)
-                {
-                    string selectedName = RegionKey.GetFullRegionNameForUI(Filter.RegionName);
-                    features.Add(CreateFeature(selectedGeometry, "selected", Filter.RegionName, selectedName, selectedName, null, 0));
-                }
-
-                List<string> neighbourKeys = await _boundaryService.GetNeighbourKeysAsync(Filter.RegionLevel, Filter.RegionName);
-                foreach (string neighbourKey in neighbourKeys)
-                {
-                    Geometry? neighbourGeometry = levelBoundaries.GetValueOrDefault(neighbourKey);
-                    if (neighbourGeometry == null)
-                    {
-                        continue;
-                    }
-
-                    // een buur zonder listings staat niet in de keuzelijst, die is wel zichtbaar maar niet klikbaar
-                    string neighbourName = RegionKey.GetFullRegionNameForUI(neighbourKey);
-                    string kind = "neighbour";
-                    string tooltip = neighbourName;
-                    if (!RegionNames.Contains(neighbourKey))
-                    {
-                        kind = "neighbourNoData";
-                        tooltip = neighbourName + ", geen data";
-                    }
-                    features.Add(CreateFeature(neighbourGeometry, kind, neighbourKey, neighbourName, tooltip, null, 0));
-                }
-            }
-
-            // GeoJsonConverterFactory zet de vormen van NetTopologySuite om naar GeoJSON
-            JsonSerializerOptions jsonOptions = new JsonSerializerOptions();
-            jsonOptions.Converters.Add(new GeoJsonConverterFactory());
-
-            var featureCollection = new { type = "FeatureCollection", features = features };
-            return JsonSerializer.Serialize(featureCollection, jsonOptions);
         }
         
         // één vlak op de kaart: de vorm uit PostGIS, met de gegevens die de kaart nodig heeft voor kleur, label, infovak en klik
@@ -307,6 +240,121 @@ namespace Toeristenscraper.Web.Pages
                 return "Gemeente";
             }
             return "Provincie";
+        }
+
+        // sleutel van het gebied van een rij op het niveau van 'Opdelen per', zoals in de tabel 'Per gebied'
+        private string GetGroupKey(AccommodationDayCountDTO row)
+        {
+            if (Filter.GroupByRegionLevel == RegionLevel.City)
+            {
+                return RegionKey.CreateRegionKey(row.City!, row.Municipality!);
+            }
+            else if (Filter.GroupByRegionLevel == RegionLevel.Municipality)
+            {
+                return row.Municipality!;
+            }
+            return row.Province!;
+        }
+
+        // GeoJSON voor de kaart: de gebieden uit 'Per gebied' gekleurd, en bij een gekozen gebied ook de rand daarvan en de buren in grijs
+        private async Task<string> BuildMapDataAsync(List<AccommodationDayCountDTO> dayCounts)
+        {
+            List<object> features = new List<object>();
+
+            // per gebied van 'Opdelen per' de woonplaatsen waar listings van zijn. Alleen die woonplaatsen worden gekleurd,
+            // zodat een deels gescrapete gemeente niet over de hele oppervlakte gekleurd wordt
+            Dictionary<string, HashSet<string>> citiesPerRegion = new Dictionary<string, HashSet<string>>();
+            foreach (AccommodationDayCountDTO row in dayCounts)
+            {
+                if (row.City == null || row.Municipality == null || row.Province == null)
+                {
+                    continue;
+                }
+
+                string regionKey = GetGroupKey(row);
+                if (!citiesPerRegion.ContainsKey(regionKey))
+                {
+                    citiesPerRegion[regionKey] = new HashSet<string>();
+                }
+                citiesPerRegion[regionKey].Add(RegionKey.CreateRegionKey(row.City, row.Municipality));
+            }
+
+            // 1. de gebieden uit de tabel 'Per gebied', als samenvoeging van hun woonplaatsen met data
+            Dictionary<string, Geometry> cityBoundaries = await _boundaryService.GetBoundariesAsync(RegionLevel.City);
+            foreach (RegionOccupancyDTO region in PerRegion)
+            {
+                string key = region.RegionName;
+                if (region.Municipality != null)
+                {
+                    key = RegionKey.CreateRegionKey(region.RegionName, region.Municipality);
+                }
+
+                HashSet<string>? cityKeys = citiesPerRegion.GetValueOrDefault(key);
+                if (cityKeys == null) // bijv 'Onbekend', daar bestaat geen vorm van
+                {
+                    continue;
+                }
+
+                List<Geometry> cityShapes = new List<Geometry>();
+                foreach (string cityKey in cityKeys)
+                {
+                    Geometry? cityShape = cityBoundaries.GetValueOrDefault(cityKey);
+                    if (cityShape != null)
+                    {
+                        cityShapes.Add(cityShape);
+                    }
+                }
+                if (cityShapes.Count == 0)
+                {
+                    continue;
+                }
+                Geometry geometry = UnaryUnionOp.Union(cityShapes);
+
+                string tooltip = FormatRegion(region) + ": " + FormatRate(region.OccupancyRate) + " van " + region.AccommodationCount + " accommodaties";
+                string label = region.RegionName + " " + FormatRate(region.OccupancyRate); // kort label op het vlak zelf
+                features.Add(CreateFeature(geometry, "area", key, label, tooltip, region.OccupancyRate, region.AccommodationCount));
+            }
+
+            // 2. bij een gekozen gebied: de rand van dat gebied en de buren op hetzelfde niveau
+            if (Filter.RegionName != null)
+            {
+                Dictionary<string, Geometry> levelBoundaries = await _boundaryService.GetBoundariesAsync(Filter.RegionLevel);
+
+                Geometry? selectedGeometry = levelBoundaries.GetValueOrDefault(Filter.RegionName);
+                if (selectedGeometry != null)
+                {
+                    string selectedName = RegionKey.GetFullRegionNameForUI(Filter.RegionName);
+                    features.Add(CreateFeature(selectedGeometry, "selected", Filter.RegionName, selectedName, selectedName, null, 0));
+                }
+
+                List<string> neighbourKeys = await _boundaryService.GetNeighbourKeysAsync(Filter.RegionLevel, Filter.RegionName);
+                foreach (string neighbourKey in neighbourKeys)
+                {
+                    Geometry? neighbourGeometry = levelBoundaries.GetValueOrDefault(neighbourKey);
+                    if (neighbourGeometry == null)
+                    {
+                        continue;
+                    }
+
+                    // een buur zonder listings staat niet in de keuzelijst, die is wel zichtbaar maar niet klikbaar
+                    string neighbourName = RegionKey.GetFullRegionNameForUI(neighbourKey);
+                    string kind = "neighbour";
+                    string tooltip = neighbourName;
+                    if (!RegionNames.Contains(neighbourKey))
+                    {
+                        kind = "neighbourNoData";
+                        tooltip = neighbourName + ", geen data";
+                    }
+                    features.Add(CreateFeature(neighbourGeometry, kind, neighbourKey, neighbourName, tooltip, null, 0));
+                }
+            }
+
+            // GeoJsonConverterFactory zet de vormen van NetTopologySuite om naar GeoJSON
+            JsonSerializerOptions jsonOptions = new JsonSerializerOptions();
+            jsonOptions.Converters.Add(new GeoJsonConverterFactory());
+
+            var featureCollection = new { type = "FeatureCollection", features = features };
+            return JsonSerializer.Serialize(featureCollection, jsonOptions);
         }
     }
 }

@@ -20,7 +20,6 @@
              data-region-level="@((int)Model.Filter.RegionLevel)" data-group-by="@((int)Model.Filter.GroupByRegionLevel)"></div>
     </div>
 
-
     <!-- filters en kerncijfer -->
     <div class="col-xl-6 col-lg-6">
         <form method="get" class="bg-light border rounded p-3 mb-3">
@@ -304,6 +303,14 @@
             }).addTo(map);
         }
         createLayer(['neighbour', 'neighbourNoData']);
+        
+        // het gekozen gebied lichtgrijs onder de gekleurde vlakken, zodat woonplaatsen zonder accommodaties grijs blijven
+        L.geoJSON(mapData, {
+            filter: function (feature) { return feature.properties.kind === 'selected'; },
+            style: { stroke: false, fillColor: '#e0e0e0', fillOpacity: 0.6 },
+            interactive: false
+        }).addTo(map);
+
         const areaLayer = createLayer(['area']);
         const selectedLayer = createLayer(['selected']);
 
@@ -322,7 +329,8 @@
             const div = L.DomUtil.create('div', 'bg-white border rounded p-2 small');
             const classes = [
                 ['#eff3ff', '0 tot 20%'], ['#bdd7e7', '20 tot 40%'], ['#6baed6', '40 tot 60%'],
-                ['#3182bd', '60 tot 80%'], ['#08519c', '80 tot 100%'], ['#bdbdbd', 'minder dan ' + minAccommodations + ' accommodaties']
+                ['#3182bd', '60 tot 80%'], ['#08519c', '80 tot 100%'], ['#bdbdbd', 'minder dan ' + minAccommodations + ' accommodaties'],
+                ['#e0e0e0', 'geen accommodaties']
             ];
             let html = '<strong>Bezettingsgraad</strong><br>';
             for (const item of classes) {
