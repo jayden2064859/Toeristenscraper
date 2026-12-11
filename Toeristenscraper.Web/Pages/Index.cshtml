@@ -70,7 +70,7 @@
                     <input type="text" id="toDate" class="form-control" name="Filter.ToDate" value="@Model.Filter.ToDate.ToString("yyyy-MM-dd")" />
                 </div>
                 <div class="col-md-4 d-flex align-items-end">
-                    <button type="submit" class="btn btn-primary w-100">Bereken</button>
+                    <button type="submit" id="calculateButton" class="btn bereken-btn w-100">Bereken</button>
                 </div>
             </div>
         </form>
@@ -200,6 +200,18 @@
                 }
             }));
         }
+        // tijdens het laden laten zien dat er gerekend wordt, ook na een filter dat direct verstuurt of een klik op de kaart
+        const calculateButton = document.getElementById('calculateButton');
+        window.addEventListener('beforeunload', function () {
+            calculateButton.disabled = true;
+            calculateButton.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>Berekenen…';
+        });
+
+        // met de terugknop van de browser kan de oude pagina terugkomen, dan de knop weer normaal maken
+        window.addEventListener('pageshow', function () {
+            calculateButton.disabled = false;
+            calculateButton.innerHTML = 'Bereken';
+        });
     </script>
     <script>
         // toont de regels per gebied in pagina's van 10, alleen in de browser

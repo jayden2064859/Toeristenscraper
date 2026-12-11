@@ -48,3 +48,18 @@ html {
 .leaflet-interactive:focus {
     outline: none;
 }
+
+.bereken-btn {
+    --bs-btn-color: #fff;
+    --bs-btn-bg: #3182BD;
+    --bs-btn-border-color: #3182BD;
+    --bs-btn-hover-color: #fff;
+    --bs-btn-hover-bg: #2A6FA3;
+    --bs-btn-hover-border-color: #2A6FA3;
+    --bs-btn-active-color: #fff;
+    --bs-btn-active-bg: #235D8A;
+    --bs-btn-active-border-color: #235D8A;
+    --bs-btn-disabled-color: #fff;
+    --bs-btn-disabled-bg: #3182BD;
+    --bs-btn-disabled-border-color: #3182BD;
+}
