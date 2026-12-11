@@ -245,6 +245,9 @@
         const map = L.map('map', { maxBounds: netherlands.pad(0.15), maxBoundsViscosity: 1.0, zoomSnap: 0.5 });
         map.setMinZoom(map.getBoundsZoom(netherlands));
 
+        // bij een ander formaat van het venster opnieuw bepalen hoe ver je kunt uitzoomen
+        map.on('resize', function () { map.setMinZoom(map.getBoundsZoom(netherlands)); });
+
         // achtergrondkaart van PDOK (BRT-achtergrondkaart grijs)
         L.tileLayer('https://service.pdok.nl/brt/achtergrondkaart/wmts/v2_0/grijs/EPSG:3857/{z}/{x}/{y}.png', {
             maxZoom: 19,
