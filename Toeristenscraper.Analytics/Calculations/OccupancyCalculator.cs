@@ -13,7 +13,8 @@ namespace Toeristenscraper.Analytics.Calculations
 
             TotalOccupancyDTO occupancyResult = new TotalOccupancyDTO
             {
-                AccommodationCount = perAccommodation.Count
+                AccommodationCount = perAccommodation.Count,
+                OccupiedDays = perAccommodation.Sum(a => a.OccupiedDays) // som van aantal bezette nachten van elke accommodatie optellen, zodat het aantal overnachtingen getoond kan worden 
             };
 
             // 2. alleen een gemiddelde berekenen als er accommodaties zijn (anders blijft OccupancyRate null)
@@ -52,6 +53,7 @@ namespace Toeristenscraper.Analytics.Calculations
                     Municipality = g.Key.Municipality,
                     PlatformId = g.Key.PlatformId,
                     AccommodationCount = g.Count(),
+                    OccupiedDays = g.Sum(a => a.OccupiedDays),
                     OccupancyRate = g.Average(a => GetOccupancy(a))
                 })
                 .OrderBy(r => r.RegionName)
@@ -72,6 +74,7 @@ namespace Toeristenscraper.Analytics.Calculations
                     Year = g.Key.Year,
                     Month = g.Key.Month,
                     AccommodationCount = g.Count(),
+                    OccupiedDays = g.Sum(r => r.OccupiedDays), 
                     OccupancyRate = g.Average(r => GetOccupancy(r))
                 })
                 .OrderBy(m => m.Year)

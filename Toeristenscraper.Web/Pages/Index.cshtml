@@ -12,61 +12,64 @@
 }
 
 <link rel="stylesheet" href="~/lib/leaflet/dist/leaflet.css" />
+<link rel="stylesheet" href="~/lib/flatpickr/dist/flatpickr.min.css" />
 
 <div class="row g-4 mb-4">
     <!-- kaart -->
     <div class="col-xl-6 col-lg-6">
-        <div id="map" class="border rounded" style="height: calc(100vh - 2rem); min-height: 500px;"
+        <div id="map" class="border rounded sticky-top" style="top: 1rem; height: calc(100vh - 2rem); min-height: 500px;"
              data-region-level="@((int)Model.Filter.RegionLevel)" data-group-by="@((int)Model.Filter.GroupByRegionLevel)"></div>
     </div>
 
     <!-- filters en kerncijfer -->
     <div class="col-xl-6 col-lg-6">
-        <form method="get" class="bg-light border rounded p-3 mb-3">
-            <div class="row g-2">
-                <div class="col-12">
+        <form method="get" class="bg-light border rounded p-4 mb-3">
+            <div class="row gx-3 gy-4">
+                <!-- wat -->
+                <div class="col-md-4">
                     <label class="form-label small text-muted mb-1">Soort inzicht</label>
                     <select class="form-select" asp-for="Filter.InsightType" asp-items="Html.GetEnumSelectList<InsightType>()"
                             onchange="this.form.elements['Filter.FromDate'].value = ''; this.form.elements['Filter.ToDate'].value = ''; this.form.submit();"></select>
                 </div>
-                @if (Model.Filter.InsightType == InsightType.ForwardBookings)
-                {
-                    <div class="col-12">
+                <div class="col-md-4">
+                    <label class="form-label small text-muted mb-1">Platform</label>
+                    <select class="form-select" asp-for="Filter.PlatformId" asp-items='new SelectList(Model.Platforms, "PlatformId", "PlatformName")'></select>
+                </div>
+                <div class="col-md-4">
+                    @if (Model.Filter.InsightType == InsightType.ForwardBookings)
+                    {
                         <label class="form-label small text-muted mb-1">Peildatum</label>
-                        <input type="date" class="form-control" name="Filter.ReferenceDate" value="@Model.Filter.ReferenceDate?.ToString("yyyy-MM-dd")"
-                               min="@Model.FirstScrapingDate.ToString("yyyy-MM-dd")" max="@Model.LatestScrapingDate.ToString("yyyy-MM-dd")" />
-                    </div>
-                }
-                <div class="col-6">
+                        <input type="text" id="referenceDate" class="form-control" name="Filter.ReferenceDate" value="@Model.Filter.ReferenceDate?.ToString("yyyy-MM-dd")" />
+                    }
+                </div>
+
+                <!-- waar -->
+                <div class="col-md-4">
                     <label class="form-label small text-muted mb-1">Gebiedsniveau</label>
                     <select class="form-select" asp-for="Filter.RegionLevel" asp-items="Html.GetEnumSelectList<RegionLevel>()"
                             onchange="this.form.elements['Filter.RegionName'].value = ''; this.form.submit();"></select>
                 </div>
-                <div class="col-6">
-                    <label class="form-label small text-muted mb-1">Opdelen per</label>
-                    <select class="form-select" asp-for="Filter.GroupByRegionLevel" asp-items="Model.GroupByOptions"></select>
-                </div>
-                <div class="col-12">
+                <div class="col-md-4">
                     <label class="form-label small text-muted mb-1">Gebiedsnaam</label>
                     <select class="form-select" asp-for="Filter.RegionName" asp-items="Model.RegionOptions">
                         <option value="">Alle gebieden</option>
                     </select>
                 </div>
-                <div class="col-6">
+                <div class="col-md-4">
+                    <label class="form-label small text-muted mb-1">Opdelen per</label>
+                    <select class="form-select" asp-for="Filter.GroupByRegionLevel" asp-items="Model.GroupByOptions"></select>
+                </div>
+
+                <!-- wanneer -->
+                <div class="col-md-4">
                     <label class="form-label small text-muted mb-1">Van</label>
-                    <input type="date" class="form-control" name="Filter.FromDate" value="@Model.Filter.FromDate.ToString("yyyy-MM-dd")"
-                           min="@Model.MinDate.ToString("yyyy-MM-dd")" max="@Model.MaxDate.ToString("yyyy-MM-dd")" />
+                    <input type="text" id="fromDate" class="form-control" name="Filter.FromDate" value="@Model.Filter.FromDate.ToString("yyyy-MM-dd")" />
                 </div>
-                <div class="col-6">
+                <div class="col-md-4">
                     <label class="form-label small text-muted mb-1">Tot en met</label>
-                    <input type="date" class="form-control" name="Filter.ToDate" value="@Model.Filter.ToDate.ToString("yyyy-MM-dd")"
-                           min="@Model.MinDate.ToString("yyyy-MM-dd")" max="@Model.MaxDate.ToString("yyyy-MM-dd")" />
+                    <input type="text" id="toDate" class="form-control" name="Filter.ToDate" value="@Model.Filter.ToDate.ToString("yyyy-MM-dd")" />
                 </div>
-                <div class="col-8">
-                    <label class="form-label small text-muted mb-1">Platform</label>
-                    <select class="form-select" asp-for="Filter.PlatformId" asp-items='new SelectList(Model.Platforms, "PlatformId", "PlatformName")'></select>
-                </div>
-                <div class="col-4 d-flex align-items-end">
+                <div class="col-md-4 d-flex align-items-end">
                     <button type="submit" class="btn btn-primary w-100">Bereken</button>
                 </div>
             </div>
@@ -82,9 +85,9 @@
                     i
                 </button>
             </div>
-            <div class="text-muted">gemiddelde bezettingsgraad van @Model.Total.AccommodationCount accommodaties</div>
-            <div class="text-muted small">gemiddeld @Model.Total.AverageObservedDays?.ToString("0.0") geobserveerde dagen per accommodatie</div>
-
+            <div class="text-muted">gemiddelde bezettingsgraad van @Model.FormatNumber(Model.Total.AccommodationCount, "N0") accommodaties</div>
+            <div class="text-muted small">gemiddeld @Model.FormatNumber(Model.Total.AverageObservedDays, "0.0") geobserveerde dagen per accommodatie</div>
+            
             <!-- metadata, alleen zichtbaar na een klik op het knopje -->
             <div class="collapse" id="metadata">
                 <div class="small text-muted border-top mt-3 pt-2">
@@ -100,13 +103,14 @@
         </div>
         <!-- de tabellen met de exacte getallen -->
         <div class="row g-3 mt-1">
-            <div class="col-md-7 small">
+            <div class="col-12 small">
                 <h2 class="h6">Per gebied</h2>
                 <table class="table table-sm">
                     <thead>
                         <tr>
                             <th>Gebied</th>
                             <th class="text-end">Accommodaties</th>
+                            <th class="text-end">Bezette nachten</th>
                             <th class="text-end">Bezettingsgraad</th>
                         </tr>
                     </thead>
@@ -115,7 +119,8 @@
                         {
                             <tr>
                                 <td>@Model.FormatRegion(region)</td>
-                                <td class="text-end">@region.AccommodationCount</td>
+                                <td class="text-end">@Model.FormatNumber(region.AccommodationCount, "N0")</td>
+                                <td class="text-end">@Model.FormatNumber(region.OccupiedDays, "N0")</td>
                                 <td class="text-end">@Model.FormatRate(region.OccupancyRate)</td>
                             </tr>
                         }
@@ -123,7 +128,8 @@
                     <tfoot>
                         <tr class="fw-semibold">
                             <td>Totaal</td>
-                            <td class="text-end">@Model.Total.AccommodationCount</td>
+                            <td class="text-end">@Model.FormatNumber(Model.Total.AccommodationCount, "N0")</td>
+                            <td class="text-end">@Model.FormatNumber(Model.Total.OccupiedDays, "N0")</td>
                             <td class="text-end">@Model.FormatRate(Model.Total.OccupancyRate)</td>
                         </tr>
                     </tfoot>
@@ -135,13 +141,14 @@
                 </div>
             </div>
 
-            <div class="col-md-5 small">
-                <h2 class="h6">Per maand</h2>
+            <div class="col-12 small">
+                <h2 class="h6 mt-2">Per maand</h2>
                 <table class="table table-sm">
                     <thead>
                         <tr>
                             <th>Maand</th>
                             <th class="text-end">Accommodaties</th>
+                            <th class="text-end">Bezette nachten</th>
                             <th class="text-end">Bezettingsgraad</th>
                         </tr>
                     </thead>
@@ -150,7 +157,8 @@
                         {
                             <tr>
                                 <td>@Model.FormatMonth(month.Year, month.Month)</td>
-                                <td class="text-end">@month.AccommodationCount</td>
+                                <td class="text-end">@Model.FormatNumber(month.AccommodationCount, "N0")</td>
+                                <td class="text-end">@Model.FormatNumber(month.OccupiedDays, "N0")</td>
                                 <td class="text-end">@Model.FormatRate(month.OccupancyRate)</td>
                             </tr>
                         }
@@ -164,6 +172,35 @@
 <script type="application/json" id="mapData">@Html.Raw(Model.MapData)</script>
 
 @section Scripts {
+    <script src="~/lib/flatpickr/dist/flatpickr.min.js"></script>
+    <script src="~/lib/flatpickr/dist/l10n/nl.js"></script>
+    <script>
+        // datumkiezers: de gebruiker ziet '4 november 2026', het formulier verstuurt nog steeds 2026-11-04
+        const dateOptions = { locale: 'nl', dateFormat: 'Y-m-d', altInput: true, altFormat: 'j F Y' };
+
+        const toPicker = flatpickr('#toDate', Object.assign({}, dateOptions, {
+            minDate: '@Model.MinDate.ToString("yyyy-MM-dd")', maxDate: '@Model.MaxDate.ToString("yyyy-MM-dd")'
+        }));
+
+        // 'tot en met' kan nooit vóór 'van' liggen
+        flatpickr('#fromDate', Object.assign({}, dateOptions, {
+            minDate: '@Model.MinDate.ToString("yyyy-MM-dd")', maxDate: '@Model.MaxDate.ToString("yyyy-MM-dd")',
+            onChange: function (dates) { toPicker.set('minDate', dates[0]); }
+        }));
+
+        // peildatum bestaat alleen bij vooruitboekingen. Een nieuwe peildatum geeft nieuwe grenzen, dus de periode opnieuw laten bepalen
+        if (document.getElementById('referenceDate')) {
+            flatpickr('#referenceDate', Object.assign({}, dateOptions, {
+                minDate: '@Model.FirstScrapingDate.ToString("yyyy-MM-dd")', maxDate: '@Model.LatestScrapingDate.ToString("yyyy-MM-dd")',
+                onChange: function () {
+                    const form = document.getElementById('referenceDate').form;
+                    form.elements['Filter.FromDate'].value = '';
+                    form.elements['Filter.ToDate'].value = '';
+                    form.submit();
+                }
+            }));
+        }
+    </script>
     <script>
         // toont de regels per gebied in pagina's van 10, alleen in de browser
         const pageSize = 10;
@@ -349,7 +386,7 @@
                 layer.unbindTooltip();
                 if (showLabels) {
                     const properties = layer.feature.properties;
-                    layer.bindTooltip(properties.label + '<br><span class="fw-normal">' + properties.count + ' accommodaties</span>',
+                    layer.bindTooltip(properties.label + '<br><span class="fw-normal">' + properties.count.toLocaleString('nl-NL') + ' accommodaties<br>' + properties.nights + ' bezette nachten</span>',
                         { permanent: true, direction: 'center', className: 'map-label' });
                 } else {
                     layer.bindTooltip(layer.feature.properties.tooltip, { sticky: true });

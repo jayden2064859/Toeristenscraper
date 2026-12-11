@@ -26,7 +26,6 @@ namespace Toeristenscraper.Web.Pages
             _boundaryService = boundaryService;
         }
 
-
         public DateOnly FirstScrapingDate { get; set; }
         public int ObservationOffsetDays { get; set; }
         public DateOnly MinDate { get; set; } // vroegste nacht die gekozen kan worden
@@ -179,18 +178,19 @@ namespace Toeristenscraper.Web.Pages
         }
         
         // één vlak op de kaart: de vorm uit PostGIS, met de gegevens die de kaart nodig heeft voor kleur, label, infovak en klik
-        private static object CreateFeature(Geometry geometry, string kind, string key, string label, string tooltip, decimal? rate, int count)
+        private static object CreateFeature(Geometry geometry, string kind, string key, string label, string tooltip, decimal? rate, int count, string nights)
         {
             var feature = new
             {
                 type = "Feature",
                 geometry = geometry,
-                properties = new { kind, key, label, tooltip, rate, count }
+                properties = new { kind, key, label, tooltip, rate, count, nights }
             };
             return feature;
         }
 
         // bezettingsgraad als percentage, of een streepje als er geen data is
+        // deze methode vermenigvuldigt met 100 en zet er een procentteken achter (met 'P1'), bijv 0.555 wordt 55.5%
         public string FormatRate(decimal? rate)
         {
             if (rate == null)
@@ -200,10 +200,20 @@ namespace Toeristenscraper.Web.Pages
             return rate.Value.ToString("P1", Dutch);
         }
 
-        // gebiedsnaam voor de tabel, bij woonplaatsen met de gemeente erachter
+        // getal in Nederlandse notatie, of een streepje als er geen waarde is
+        public string FormatNumber(decimal? number, string format)
+        {
+            if (number == null)
+            {
+                return "-";
+            }
+            return number.Value.ToString(format, Dutch);
+        }
+
+        // gebiedsnaam voor de tabel, bij woonplaatsen met de gemeente erachter, behalve binnen één gekozen gemeente
         public string FormatRegion(RegionOccupancyDTO region)
         {
-            if (region.Municipality == null)
+            if (region.Municipality == null || (Filter.RegionLevel == RegionLevel.Municipality && Filter.RegionName != null))
             {
                 return region.RegionName;
             }
@@ -312,7 +322,7 @@ namespace Toeristenscraper.Web.Pages
 
                 string tooltip = FormatRegion(region) + ": " + FormatRate(region.OccupancyRate) + " van " + region.AccommodationCount + " accommodaties";
                 string label = region.RegionName + " " + FormatRate(region.OccupancyRate); // kort label op het vlak zelf
-                features.Add(CreateFeature(geometry, "area", key, label, tooltip, region.OccupancyRate, region.AccommodationCount));
+                features.Add(CreateFeature(geometry, "area", key, label, tooltip, region.OccupancyRate, region.AccommodationCount, FormatNumber(region.OccupiedDays, "N0")));
             }
 
             // 2. bij een gekozen gebied: de rand van dat gebied en de buren op hetzelfde niveau
@@ -324,7 +334,7 @@ namespace Toeristenscraper.Web.Pages
                 if (selectedGeometry != null)
                 {
                     string selectedName = RegionKey.GetFullRegionNameForUI(Filter.RegionName);
-                    features.Add(CreateFeature(selectedGeometry, "selected", Filter.RegionName, selectedName, selectedName, null, 0));
+                    features.Add(CreateFeature(selectedGeometry, "selected", Filter.RegionName, selectedName, selectedName, null, 0, ""));
                 }
 
                 List<string> neighbourKeys = await _boundaryService.GetNeighbourKeysAsync(Filter.RegionLevel, Filter.RegionName);
@@ -345,7 +355,7 @@ namespace Toeristenscraper.Web.Pages
                         kind = "neighbourNoData";
                         tooltip = neighbourName + ", geen data";
                     }
-                    features.Add(CreateFeature(neighbourGeometry, kind, neighbourKey, neighbourName, tooltip, null, 0));
+                    features.Add(CreateFeature(neighbourGeometry, kind, neighbourKey, neighbourName, tooltip, null, 0, ""));
                 }
             }
 

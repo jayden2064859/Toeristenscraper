@@ -44,3 +44,7 @@ html {
 .hide-labels .map-label {
     display: none;
 }
+
+.leaflet-interactive:focus {
+    outline: none;
+}
