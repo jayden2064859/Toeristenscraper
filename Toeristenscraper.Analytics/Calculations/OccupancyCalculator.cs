@@ -136,6 +136,20 @@ namespace Toeristenscraper.Analytics.Calculations
             return perAccommodation;
         }
 
+        // bezettingsgraad en bezette nachten per accommodatie over de hele periode, voor de bolletjes op de kaart
+        public static List<AccommodationOccupancyDTO> CalculateOccupancyPerAccommodation(List<AccommodationDayCountDTO> dayCounts)
+        {
+            List<AccommodationOccupancyDTO> results = SumPerAccommodation(dayCounts)
+                .Select(a => new AccommodationOccupancyDTO
+                {
+                    PlatformId = a.PlatformId,
+                    SourceId = a.SourceId,
+                    OccupancyRate = GetOccupancy(a),
+                    OccupiedDays = a.OccupiedDays
+                })
+                .ToList();
+            return results;
+        }
 
     }
 }

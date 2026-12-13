@@ -145,7 +145,8 @@ namespace Toeristenscraper.Analytics.DbServices
         // vorm vereenvoudigen zonder dat buurvlakken over elkaar gaan lopen, daarna de coördinaten afronden
         private static Geometry SimplifyForMap(Geometry geometry, double tolerance)
         {
-            Geometry simplified = TopologyPreservingSimplifier.Simplify(geometry, tolerance);
+            Geometry closed = geometry.Buffer(tolerance).Buffer(-tolerance);
+            Geometry simplified = TopologyPreservingSimplifier.Simplify(closed, tolerance);
             Geometry reduced = GeometryPrecisionReducer.Reduce(simplified, MapPrecision);
             return reduced;
         }

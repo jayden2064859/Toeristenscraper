@@ -38,6 +38,7 @@ namespace Toeristenscraper.Web.Pages
         public List<Platform> Platforms { get; set; } = new List<Platform>();
         private static readonly CultureInfo Dutch = new CultureInfo("nl-NL");
         public bool HasData { get; set; }
+        public string ObservationOffsetText { get; set; } = string.Empty; // observatiemoment voor de metadata, bij alle platforms per platform
         public List<string> RegionNames { get; set; } = new List<string>();
         public List<SelectListItem> RegionOptions { get; set; } = new List<SelectListItem>(); // keuzelijst gebied: de waarde is de naam of sleutel, de tekst is wat de gebruiker ziet
         public List<SelectListItem> GroupByOptions { get; set; } = new List<SelectListItem>();
@@ -45,17 +46,12 @@ namespace Toeristenscraper.Web.Pages
         public List<RegionOccupancyDTO> PerRegion { get; set; } = new List<RegionOccupancyDTO>();
         public List<MonthOccupancyDTO> PerMonth { get; set; } = new List<MonthOccupancyDTO>();
         public InsightMetadata? Metadata { get; set; }
+        public string PointData { get; set; } = "[]"; // locaties van de accommodaties voor de kaart
         public string MapData { get; set; } = string.Empty; // GeoJSON voor de kaart
 
         public async Task OnGetAsync()
         {
             Platforms = await _dbService.GetPlatformsAsync();
-
-            // inzichten altijd per platform, omdat de kalenders van de platforms verschillend werken
-            if (Filter.PlatformId == null && Platforms.Count > 0)
-            {
-                Filter.PlatformId = Platforms[0].PlatformId;
-            }
 
             DateOnly? latestScrapingDate = await _dbService.GetLatestScrapingDateAsync();
             if (latestScrapingDate == null)
@@ -69,8 +65,28 @@ namespace Toeristenscraper.Web.Pages
             DateOnly? firstScrapingDate = await _dbService.GetFirstScrapingDateAsync();
             FirstScrapingDate = firstScrapingDate!.Value; // er is data, dus nooit null
 
-            // de eerste nacht met een observatie ligt het observatiemoment na de eerste scrapedag
-            ObservationOffsetDays = await _dbService.GetObservationOffsetDaysAsync(Filter.PlatformId!.Value);
+            // het observatiemoment voor de i-tekst. Bij alle platforms is elk platform apart berekend met zijn eigen moment en daarna samengevoegd
+            // het grootste observatiemoment bepaalt de vroegste nacht in de datumkiezer, zodat elk platform vanaf die nacht data heeft
+            if (Filter.PlatformId != null)
+            {
+                ObservationOffsetDays = await _dbService.GetObservationOffsetDaysAsync(Filter.PlatformId.Value);
+                ObservationOffsetText = "observatiemoment " + ObservationOffsetDays + " dagen vóór de nacht";
+            }
+            else
+            {
+                List<string> platformTexts = new List<string>();
+                foreach (Platform platform in Platforms)
+                {
+                    int offsetDays = await _dbService.GetObservationOffsetDaysAsync(platform.PlatformId);
+                    if (offsetDays > ObservationOffsetDays)
+                    {
+                        ObservationOffsetDays = offsetDays;
+                    }
+                    platformTexts.Add(platform.PlatformName + " met observatiemoment " + offsetDays + " dagen vóór de nacht");
+                }
+                ObservationOffsetText = "samengevoegd uit " + string.Join(" en ", platformTexts);
+            }
+
             if (Filter.InsightType == InsightType.ForwardBookings)
             {
                 await SetForwardBookingPeriodAsync();
@@ -106,13 +122,14 @@ namespace Toeristenscraper.Web.Pages
                 }
             }
 
-            List<AccommodationDayCountDTO> dayCounts = await _dbService.GetDayCountsAsync(Filter);
+            List<AccommodationDayCountDTO> dayCounts = await GetDayCountsAsync();
 
             Total = OccupancyCalculator.CalculateTotal(dayCounts);
             PerRegion = OccupancyCalculator.CalculatePerRegion(dayCounts, Filter.GroupByRegionLevel);
             PerMonth = OccupancyCalculator.CalculatePerMonth(dayCounts);
             Metadata = new InsightMetadata(Filter, dayCounts, ObservationOffsetDays);
             MapData = await BuildMapDataAsync(dayCounts);
+            PointData = await BuildPointDataAsync(dayCounts);
         }
 
         // gerealiseerde bezetting: nachten vanaf de eerste nacht met een observatie tot en met de laatste scrapedag
@@ -176,7 +193,26 @@ namespace Toeristenscraper.Web.Pages
                 Filter.ToDate = Filter.FromDate;
             }
         }
-        
+
+        // dagtellingen van het gekozen platform, of bij alle platforms per platform opgehaald en samengevoegd
+        // per platform omdat elk platform een eigen observatiemoment heeft. Een accommodatie blijft uniek door PlatformId en SourceId
+        private async Task<List<AccommodationDayCountDTO>> GetDayCountsAsync()
+        {
+            if (Filter.PlatformId != null)
+            {
+                return await _dbService.GetDayCountsAsync(Filter);
+            }
+
+            List<AccommodationDayCountDTO> dayCounts = new List<AccommodationDayCountDTO>();
+            foreach (Platform platform in Platforms)
+            {
+                Filter.PlatformId = platform.PlatformId; // tijdelijk, zodat de bestaande query per platform werkt
+                dayCounts.AddRange(await _dbService.GetDayCountsAsync(Filter));
+            }
+            Filter.PlatformId = null; // terug naar alle platforms, voor de keuzelijst en de metadata
+            return dayCounts;
+        }
+
         // één vlak op de kaart: de vorm uit PostGIS, met de gegevens die de kaart nodig heeft voor kleur, label, infovak en klik
         private static object CreateFeature(Geometry geometry, string kind, string key, string label, string tooltip, decimal? rate, int count, string nights)
         {
@@ -365,6 +401,39 @@ namespace Toeristenscraper.Web.Pages
 
             var featureCollection = new { type = "FeatureCollection", features = features };
             return JsonSerializer.Serialize(featureCollection, jsonOptions);
+        }
+
+        // per accommodatie een korte rij: breedtegraad, lengtegraad, bezetting in procenten, bezette nachten, exact (1) of benaderd (0), // titel, url, platformnaam
+        private async Task<string> BuildPointDataAsync(List<AccommodationDayCountDTO> dayCounts)
+        {
+            Dictionary<string, AccommodationOccupancyDTO> occupancyPerAccommodation = OccupancyCalculator
+                .CalculateOccupancyPerAccommodation(dayCounts)
+                .ToDictionary(a => a.PlatformId + "|" + a.SourceId);
+
+            // naam per platform, zodat de popup bij alle platforms laat zien van welk platform een accommodatie is
+            Dictionary<int, string> platformNames = Platforms.ToDictionary(p => p.PlatformId, p => p.PlatformName);
+
+            List<AccommodationPointDTO> points = await _dbService.GetPointsAsync(Filter);
+            List<object[]> rows = new List<object[]>();
+            foreach (AccommodationPointDTO point in points)
+            {
+                AccommodationOccupancyDTO? occupancy = occupancyPerAccommodation.GetValueOrDefault(point.PlatformId + "|" + point.SourceId);
+                if (occupancy == null) // geen observaties in de gekozen periode
+                {
+                    continue;
+                }
+
+                int exact = 0;
+                if (point.IsExactLocation)
+                {
+                    exact = 1;
+                }
+                rows.Add(new object[] { Math.Round(point.Latitude, 5), Math.Round(point.Longitude, 5),
+                    Math.Round(occupancy.OccupancyRate * 100), occupancy.OccupiedDays, exact,
+                    point.Title ?? "", point.URL ?? "", platformNames[point.PlatformId] });
+
+            }
+            return JsonSerializer.Serialize(rows);
         }
     }
 }

@@ -241,6 +241,66 @@ namespace Toeristenscraper.Analytics.DbServices
             DateOnly firstScrapingDate = await _context.AccommodationAvailability.MinAsync(a => a.ScrapingDate);
             return firstScrapingDate;
         }
+
+        // locaties van de accommodaties in het gekozen platform en gebied, per listing de laatst gescrapete versie
+        public async Task<List<AccommodationPointDTO>> GetPointsAsync(InsightFilter filter)
+        {
+            // alle listings ophalen die een locatie hebben 
+            IQueryable<AccommodationListing> query = _context.AccommodationListing
+                .AsNoTracking()
+                .Where(l => l.Coordinates != null);
+
+            // zonder platform komen beide platforms mee
+            if (filter.PlatformId != null)
+            {
+                query = query.Where(l => l.PlatformId == filter.PlatformId);
+            }
+
+            // alle listings ophalen die in het gekozen gebied liggen, afhankelijk van het gekozen niveau (woonplaats/gemeente/provincie)
+            if (filter.RegionName != null)
+            {
+                if (filter.RegionLevel == RegionLevel.City)
+                {
+                    string[] regionParts = RegionKey.SplitRegionKey(filter.RegionName);
+                    string cityName = regionParts[0];
+                    string municipalityName = regionParts[1];
+                    query = query.Where(l => l.City == cityName && l.Municipality == municipalityName);
+                }
+                else if (filter.RegionLevel == RegionLevel.Municipality)
+                {
+                    query = query.Where(l => l.Municipality == filter.RegionName);
+                }
+                else
+                {
+                    query = query.Where(l => l.Province == filter.RegionName);
+                }
+
+            }
+
+            // elke listing die aan bovenstaande criteria voldoet mappen naar een DTO, die de web app gebruikt om de locaties op de kaart te zetten
+            // deze query haalt alle versies van de listings op, en worden hierna gefiltered op de meest recente scrapeversie van elke listing
+            List<AccommodationPointDTO> versions = await query
+                .Select(l => new AccommodationPointDTO
+                {
+                    PlatformId = l.PlatformId,
+                    SourceId = l.SourceId,
+                    URL = l.URL,
+                    Title = l.Title,
+                    ScrapingDate = l.ScrapingDate,
+                    Coordinates = l.Coordinates!,
+                    IsExactLocation = l.IsExactLocation == true
+                })
+                .ToListAsync();
+
+            // een listing kan meerdere versies hebben, de laatste versie geeft de meest actuele locatie
+            List<AccommodationPointDTO> mapPoints = versions
+                .GroupBy(v => new { v.PlatformId, v.SourceId }) // anoniem object met de unieke combinatie van PlatformId en SourceId
+                .Select(g => g.OrderByDescending(v => v.ScrapingDate).First()) // de meest recente versie van elke listing
+                .ToList();
+
+            return mapPoints;
+
+        }
     }
 }
 

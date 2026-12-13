@@ -23,8 +23,8 @@
 
     <!-- filters en kerncijfer -->
     <div class="col-xl-6 col-lg-6">
-        <form method="get" class="bg-light border rounded p-4 mb-3">
-            <div class="row gx-3 gy-4">
+        <form method="get" class="panel p-3 mb-3">
+            <div class="row gx-3 gy-3">
                 <!-- wat -->
                 <div class="col-md-4">
                     <label class="form-label small text-muted mb-1">Soort inzicht</label>
@@ -33,7 +33,10 @@
                 </div>
                 <div class="col-md-4">
                     <label class="form-label small text-muted mb-1">Platform</label>
-                    <select class="form-select" asp-for="Filter.PlatformId" asp-items='new SelectList(Model.Platforms, "PlatformId", "PlatformName")'></select>
+                    <select class="form-select" asp-for="Filter.PlatformId" asp-items='new SelectList(Model.Platforms, "PlatformId", "PlatformName")'
+                            onchange="this.form.submit();">
+                        <option value="">Alle platforms</option>
+                    </select>
                 </div>
                 <div class="col-md-4">
                     @if (Model.Filter.InsightType == InsightType.ForwardBookings)
@@ -74,25 +77,35 @@
                 </div>
             </div>
         </form>
-        <div class="border rounded p-3">
+        <div class="panel p-3">
             <div class="d-flex justify-content-between align-items-start">
-                <div class="display-6">@Model.FormatRate(Model.Total!.OccupancyRate)</div>
-
-                <!-- knopje dat de herleidbaarheid van het inzicht toont (NFR-07) -->
+                <div class="row flex-grow-1">
+                    <div class="col-4">
+                        <div class="kpi-label">Bezettingsgraad</div>
+                        <div class="kpi-value">@Model.FormatRate(Model.Total!.OccupancyRate)</div>
+                    </div>
+                    <div class="col-4">
+                        <div class="kpi-label">Accommodaties</div>
+                        <div class="kpi-value">@Model.FormatNumber(Model.Total.AccommodationCount, "N0")</div>
+                    </div>
+                    <div class="col-4">
+                        <div class="kpi-label">Bezette nachten</div>
+                        <div class="kpi-value">@Model.FormatNumber(Model.Total.OccupiedDays, "N0")</div>
+                    </div>
+                </div>
                 <button type="button" class="btn btn-outline-secondary btn-sm rounded-circle fw-bold" style="width: 32px; height: 32px;"
                         data-bs-toggle="collapse" data-bs-target="#metadata" aria-expanded="false" aria-controls="metadata"
                         title="Waar is dit inzicht op gebaseerd?">
                     i
                 </button>
             </div>
-            <div class="text-muted">gemiddelde bezettingsgraad van @Model.FormatNumber(Model.Total.AccommodationCount, "N0") accommodaties</div>
-            <div class="text-muted small">gemiddeld @Model.FormatNumber(Model.Total.AverageObservedDays, "0.0") geobserveerde dagen per accommodatie</div>
+        <div class="text-muted small mt-2">gemiddeld @Model.FormatNumber(Model.Total.AverageObservedDays, "0.0") geobserveerde dagen per accommodatie</div>
             
             <!-- metadata, alleen zichtbaar na een klik op het knopje -->
             <div class="collapse" id="metadata">
                 <div class="small text-muted border-top mt-3 pt-2">
                     Gebaseerd op scrapedagen @Model.FormatDate(Model.Metadata!.FirstScrapingDate) t/m @Model.FormatDate(Model.Metadata.LastScrapingDate),
-                    observatiemoment @Model.Metadata.ObservationOffsetDays dagen vóór de nacht.
+                    @Model.ObservationOffsetText.
                     @if (Model.Metadata.Filter.InsightType == InsightType.ForwardBookings)
                     {
                         <text>Vooruitboekingen met peildatum @Model.FormatDate(Model.Metadata.Filter.ReferenceDate).</text>
@@ -104,6 +117,7 @@
         <!-- de tabellen met de exacte getallen -->
         <div class="row g-3 mt-1">
             <div class="col-12 small">
+                    <div class="panel p-3">
                 <h2 class="h6">Per gebied</h2>
                 <table class="table table-sm">
                     <thead>
@@ -139,10 +153,12 @@
                     <span id="regionPageText" class="small text-muted"></span>
                     <button type="button" id="regionNext" class="btn btn-outline-secondary btn-sm">Volgende &rsaquo;</button>
                 </div>
+                </div>
             </div>
 
             <div class="col-12 small">
-                <h2 class="h6 mt-2">Per maand</h2>
+                <div class="panel p-3">
+                <h2 class="h6">Per maand</h2>
                 <table class="table table-sm">
                     <thead>
                         <tr>
@@ -165,24 +181,24 @@
                     </tbody>
                 </table>
             </div>
+            </div>
         </div>
     </div>
 </div>
 
 <script type="application/json" id="mapData">@Html.Raw(Model.MapData)</script>
+<script type="application/json" id="pointData">@Html.Raw(Model.PointData)</script>
 
 @section Scripts {
     <script src="~/lib/flatpickr/dist/flatpickr.min.js"></script>
     <script src="~/lib/flatpickr/dist/l10n/nl.js"></script>
     <script>
-        // datumkiezers: de gebruiker ziet '4 november 2026', het formulier verstuurt nog steeds 2026-11-04
         const dateOptions = { locale: 'nl', dateFormat: 'Y-m-d', altInput: true, altFormat: 'j F Y' };
 
         const toPicker = flatpickr('#toDate', Object.assign({}, dateOptions, {
             minDate: '@Model.MinDate.ToString("yyyy-MM-dd")', maxDate: '@Model.MaxDate.ToString("yyyy-MM-dd")'
         }));
 
-        // 'tot en met' kan nooit vóór 'van' liggen
         flatpickr('#fromDate', Object.assign({}, dateOptions, {
             minDate: '@Model.MinDate.ToString("yyyy-MM-dd")', maxDate: '@Model.MaxDate.ToString("yyyy-MM-dd")',
             onChange: function (dates) { toPicker.set('minDate', dates[0]); }
@@ -200,21 +216,20 @@
                 }
             }));
         }
-        // tijdens het laden laten zien dat er gerekend wordt, ook na een filter dat direct verstuurt of een klik op de kaart
+        // tijdens het laden laten zien dat er gerekend wordt
         const calculateButton = document.getElementById('calculateButton');
         window.addEventListener('beforeunload', function () {
             calculateButton.disabled = true;
             calculateButton.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>Berekenen…';
         });
 
-        // met de terugknop van de browser kan de oude pagina terugkomen, dan de knop weer normaal maken
         window.addEventListener('pageshow', function () {
             calculateButton.disabled = false;
             calculateButton.innerHTML = 'Bereken';
         });
     </script>
     <script>
-        // toont de regels per gebied in pagina's van 10, alleen in de browser
+        // toont de regels per gebied in pagina's van 10
         const pageSize = 10;
         const rows = document.querySelectorAll('#regionRows tr');
         const pageCount = Math.ceil(rows.length / pageSize);
@@ -249,34 +264,35 @@
         const mapElement = document.getElementById('map');
         const groupByLevel = parseInt(mapElement.dataset.groupBy); // 1 = woonplaats, 2 = gemeente, 3 = provincie
         const regionLevel = parseInt(mapElement.dataset.regionLevel);
+        const pointZoom = 10; // bolletjes pas tonen vanaf dit zoomniveau
+        let areaFillOpacity = 0.8; 
         const minAccommodations = 10; // minder accommodaties geeft geen betrouwbaar percentage, dat vlak wordt grijs
-        const labelZoom = 11; // labels pas tonen vanaf dit zoomniveau, 0 = altijd (heel Nederland is ongeveer 7, een gemeente ongeveer 10)
-
-        // Nederland, met wat ruimte eromheen. Verder uitzoomen of wegschuiven kan niet
+        const labelZoom = 11; // gebiedslabels pas tonen vanaf dit zoomniveau
         const netherlands = L.latLngBounds([50.70, 3.30], [53.60, 7.25]);
-        const map = L.map('map', { maxBounds: netherlands.pad(0.15), maxBoundsViscosity: 1.0, zoomSnap: 0.5 });
+        const map = L.map('map', { maxBounds: netherlands.pad(0.15), maxBoundsViscosity: 1.0, zoomSnap: 0.5, preferCanvas: true });
         map.setMinZoom(map.getBoundsZoom(netherlands));
-
-        // bij een ander formaat van het venster opnieuw bepalen hoe ver je kunt uitzoomen
         map.on('resize', function () { map.setMinZoom(map.getBoundsZoom(netherlands)); });
 
-        // achtergrondkaart van PDOK (BRT-achtergrondkaart grijs)
+        // achtergrondkaart van PDOK 
         L.tileLayer('https://service.pdok.nl/brt/achtergrondkaart/wmts/v2_0/grijs/EPSG:3857/{z}/{x}/{y}.png', {
             maxZoom: 19,
             attribution: 'Kaartgegevens &copy; Kadaster'
         }).addTo(map);
 
         // kleur per klasse van 20 procentpunt, van licht (laag) naar donker (hoog)
-        function getColor(properties) {
-            if (properties.count < minAccommodations) {
-                return '#bdbdbd';
-            }
-            const rate = properties.rate;
+        function getRateColor(rate) {
             if (rate < 0.2) return '#eff3ff';
             if (rate < 0.4) return '#bdd7e7';
             if (rate < 0.6) return '#6baed6';
             if (rate < 0.8) return '#3182bd';
             return '#08519c';
+        }
+
+        function getColor(properties) {
+            if (properties.count < minAccommodations) {
+                return '#bdbdbd';
+            }
+            return getRateColor(properties.rate);
         }
 
         function getStyle(feature) {
@@ -290,7 +306,7 @@
             if (kind === 'neighbourNoData') {
                 return { color: '#aaaaaa', weight: 1, fillColor: '#eeeeee', fillOpacity: 0.3 };
             }
-            return { color: '#ffffff', weight: 1, fillColor: getColor(feature.properties), fillOpacity: 0.8 };
+            return { color: '#ffffff', weight: 1, fillColor: getColor(feature.properties), fillOpacity: areaFillOpacity };
         }
 
         // terugknop 
@@ -392,8 +408,41 @@
             return div;
         };
         legend.addTo(map);
+        
+        // labels die elkaar overlappen overslaan, het gebied met de meeste accommodaties krijgt voorrang
+        // een overgeslagen gebied toont zijn cijfers bij aanwijzen, en bij verder inzoomen komt er vanzelf ruimte voor zijn label
+        function hideOverlappingLabels() {
+            const placed = []; // vakjes van de labels die al staan
+            const layers = areaLayer.getLayers().slice();
+            layers.sort(function (a, b) { return b.feature.properties.count - a.feature.properties.count; });
 
-        // uitgezoomd: labels verborgen, de cijfers verschijnen bij aanwijzen. Ingezoomd: labels zichtbaar, geen dubbele tooltip
+            for (const layer of layers) {
+                const tooltip = layer.getTooltip();
+                if (!tooltip || !tooltip.getElement()) {
+                    continue;
+                }
+
+                const box = tooltip.getElement().getBoundingClientRect();
+                const margin = 4; 
+                let overlaps = false;
+                for (const other of placed) {
+                    if (box.left - margin < other.right && box.right + margin > other.left &&
+                        box.top - margin < other.bottom && box.bottom + margin > other.top) {
+                        overlaps = true;
+                        break;
+                    }
+                }
+
+                if (overlaps) {
+                    layer.unbindTooltip();
+                    layer.bindTooltip(layer.feature.properties.tooltip, { sticky: true });
+                }
+                else {
+                    placed.push(box);
+                }
+            }
+        }
+
         function updateLabels() {
             const showLabels = map.getZoom() >= labelZoom;
             mapElement.classList.toggle('hide-labels', !showLabels);
@@ -401,14 +450,116 @@
                 layer.unbindTooltip();
                 if (showLabels) {
                     const properties = layer.feature.properties;
-                    layer.bindTooltip(properties.label + '<br><span class="fw-normal">' + properties.count.toLocaleString('nl-NL') + ' accommodaties<br>' + properties.nights + ' bezette nachten</span>',
-                        { permanent: true, direction: 'center', className: 'map-label' });
+                    layer.bindTooltip(properties.label, { permanent: true, direction: 'center', className: 'map-label' });
                 } else {
                     layer.bindTooltip(layer.feature.properties.tooltip, { sticky: true });
                 }
             });
+            if (showLabels) {
+                hideOverlappingLabels();
+            }
         }
         map.on('zoomend', updateLabels);
         updateLabels();
+
+        // accommodaties als bolletjes: alles wordt één keer geladen, maar pas vanaf pointZoom getekend, en alleen wat in beeld is
+        const points = JSON.parse(document.getElementById('pointData').textContent); // [breedte, lengte, bezetting %, bezette nachten, exact, titel, url, platform]
+        const pointLayer = L.layerGroup().addTo(map);
+
+        // inhoud van de popup bij een klik op een bolletje
+        // titel en url komen van de platforms, daarom via textContent en niet als html, zodat er geen code van buitenaf in de pagina komt
+        function createPopup(p) {
+            const content = document.createElement('div');
+
+            const title = document.createElement('strong');
+            title.textContent = p[5] || 'Zonder titel';
+            content.appendChild(title);
+
+            const platform = document.createElement('div');
+            platform.className = 'text-muted small';
+            platform.textContent = p[7];
+            content.appendChild(platform);
+
+            const info = document.createElement('div');
+            info.textContent = p[2] + '% bezet, ' + p[3].toLocaleString('nl-NL') + ' bezette nachten' + (p[4] === 1 ? '' : ', locatie benaderd');
+            content.appendChild(info);
+
+            if (p[6].startsWith('https://')) {
+                const link = document.createElement('a');
+                link.href = p[6];
+                link.target = '_blank'; // nieuw tabblad, zodat de kaart blijft staan
+                link.rel = 'noopener noreferrer';
+                link.textContent = 'Ga naar listing';
+                content.appendChild(link);
+            }
+            return content;
+        }
+
+        function updatePoints() {
+            pointLayer.clearLayers();
+            // keuzeblok alleen tonen als je ver genoeg bent ingezoomd om bolletjes te zien
+            const zoomedInEnough = map.getZoom() >= pointZoom;
+            if (zoomedInEnough) {
+                pointControl.getContainer().style.display = '';
+            }
+            else {
+                pointControl.getContainer().style.display = 'none';
+            }
+            const showPoints = pointMode !== 'none' && map.getZoom() >= pointZoom;
+
+            // vlakken lichter als de bolletjes zichtbaar zijn, zodat drukke gebieden zoals Amsterdam niet dichtslibben
+            areaFillOpacity = showPoints ? 0.25 : 0.8;
+            areaLayer.setStyle(getStyle);
+            if (!showPoints) {
+                return;
+            }
+
+            const bounds = map.getBounds().pad(0.1);
+            let radius = 4;
+            if (map.getZoom() < 12) {
+                radius = 2.5;
+            }
+            for (const p of points) {
+                if (!bounds.contains([p[0], p[1]])) {
+                    continue;
+                }
+                if (pointMode === 'exact' && p[4] !== 1) { // benaderde locatie overslaan
+                    continue;
+                }
+                L.circleMarker([p[0], p[1]], {
+                    radius: radius, weight: 0.5, color: '#333333',
+                    fillColor: getRateColor(p[2] / 100), fillOpacity: 0.9
+                })
+                    .bindTooltip(p[2] + '% bezet, ' + p[3].toLocaleString('nl-NL') + ' bezette nachten')
+                    .bindPopup(function () { return createPopup(p); }, { autoPan: false })
+                    .addTo(pointLayer);
+            }
+        }
+
+        // keuze welke accommodaties zichtbaar zijn
+        let pointMode = 'all';
+        const noPoints = L.layerGroup();
+        const exactPoints = L.layerGroup();
+        const allPoints = L.layerGroup().addTo(map); // standaard alle locaties
+        const pointControl = L.control.layers({
+            'Geen accommodaties': noPoints,
+            'Alleen exacte locaties': exactPoints,
+            'Alle locaties': allPoints
+        }, null, { position: 'topright', collapsed: false }).addTo(map);
+
+        map.on('baselayerchange', function (e) {
+            if (e.layer === noPoints) {
+                pointMode = 'none';
+            }
+            else if (e.layer === exactPoints) {
+                pointMode = 'exact';
+            }
+            else {
+                pointMode = 'all';
+            }
+            updatePoints();
+        });
+        map.on('moveend', updatePoints);
+        updatePoints();
     </script>
 }

@@ -9,9 +9,10 @@ var builder = WebApplication.CreateBuilder(args);
 
 // Add services to the container.
 builder.Services.AddRazorPages();
+builder.Services.AddResponseCompression(); // pagina gecomprimeerd versturen
+builder.Services.AddMemoryCache(); // grenzen van de kaart worden één keer opgehaald en in het geheugen bewaard
 
 builder.Services.AddScoped<AvailabilityDbService>();
-builder.Services.AddMemoryCache(); // grenzen van de kaart worden één keer opgehaald en in het geheugen bewaard
 builder.Services.AddScoped<RegionBoundaryDbService>();
 
 // connection naar Azure Key Vault (voor productie), dezelfde secrets als de scraper
@@ -61,6 +62,7 @@ if (!app.Environment.IsDevelopment())
     app.UseHsts();
 }
 
+app.UseResponseCompression();
 app.UseHttpsRedirection();
 
 app.UseRouting();
