@@ -1,16 +1,17 @@
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
+using Microsoft.AspNetCore.Mvc.Rendering;
+using Microsoft.Extensions.Caching.Memory;
+using NetTopologySuite.Geometries;
+using NetTopologySuite.IO.Converters;
+using NetTopologySuite.Operation.Union;
 using System.Globalization;
+using System.Text.Json;
 using Toeristenscraper.Analytics.Calculations;
 using Toeristenscraper.Analytics.DbServices;
 using Toeristenscraper.Analytics.DTOs;
 using Toeristenscraper.Analytics.Models;
-using Microsoft.AspNetCore.Mvc.Rendering;
 using Toeristenscraper.Data.Entities;
-using NetTopologySuite.Geometries;
-using NetTopologySuite.IO.Converters;
-using System.Text.Json;
-using NetTopologySuite.Operation.Union;
 
 namespace Toeristenscraper.Web.Pages
 {
@@ -19,11 +20,13 @@ namespace Toeristenscraper.Web.Pages
     {
         private readonly AvailabilityDbService _dbService;
         private readonly RegionBoundaryDbService _boundaryService;
+        private readonly IMemoryCache _cache;
 
-        public IndexModel(AvailabilityDbService dbService, RegionBoundaryDbService boundaryService)
+        public IndexModel(AvailabilityDbService dbService, RegionBoundaryDbService boundaryService, IMemoryCache cache)
         {
             _dbService = dbService;
             _boundaryService = boundaryService;
+            _cache = cache;
         }
 
         public DateOnly FirstScrapingDate { get; set; }
@@ -125,7 +128,7 @@ namespace Toeristenscraper.Web.Pages
                 }
             }
 
-            List<AccommodationDayCountDTO> dayCounts = await GetDayCountsAsync();
+            List<AccommodationDayCountDTO> dayCounts = await GetCachedDayCountsAsync();
 
             Total = OccupancyCalculator.CalculateTotal(dayCounts);
             PerRegion = OccupancyCalculator.CalculatePerRegion(dayCounts, Filter.GroupByRegionLevel);
@@ -241,9 +244,34 @@ namespace Toeristenscraper.Web.Pages
             }
         }
 
+        // dagtellingen voor de gekozen filters, bewaard tot er een nieuwe scrapedag is
+        // zo is teruggaan naar een eerder bekeken inzicht direct, zonder de zware telling opnieuw te doen
+        // 'Opdelen per' zit niet in de sleutel, want de dagtellingen zijn voor elke opdeling hetzelfde
+        private async Task<List<AccommodationDayCountDTO>> GetCachedDayCountsAsync()
+        {
+            string referenceDate = "";
+            if (Filter.InsightType == InsightType.ForwardBookings)
+            {
+                referenceDate = Filter.ReferenceDate?.ToString("yyyy-MM-dd") ?? "";
+            }
+
+            string cacheKey = "dayCounts|" + Filter.InsightType + "|" + Filter.PlatformId + "|" + referenceDate + "|"
+                + Filter.RegionLevel + "|" + Filter.RegionName + "|" + Filter.FromDate + "|" + Filter.ToDate + "|" + LatestScrapingDate;
+
+            List<AccommodationDayCountDTO>? cached = _cache.Get<List<AccommodationDayCountDTO>>(cacheKey);
+            if (cached != null)
+            {
+                return cached;
+            }
+
+            List<AccommodationDayCountDTO> dayCounts = await LoadDayCountsAsync();
+            _cache.Set(cacheKey, dayCounts, TimeSpan.FromHours(6));
+            return dayCounts;
+        }
+
         // dagtellingen van het gekozen platform, of bij alle platforms per platform opgehaald en samengevoegd
         // per platform omdat elk platform een eigen observatiemoment heeft. Een accommodatie blijft uniek door PlatformId en SourceId
-        private async Task<List<AccommodationDayCountDTO>> GetDayCountsAsync()
+        private async Task<List<AccommodationDayCountDTO>> LoadDayCountsAsync()
         {
             if (Filter.PlatformId != null)
             {
@@ -498,7 +526,15 @@ namespace Toeristenscraper.Web.Pages
             // naam per platform, zodat de popup bij alle platforms laat zien van welk platform een accommodatie is
             Dictionary<int, string> platformNames = Platforms.ToDictionary(p => p.PlatformId, p => p.PlatformName);
 
-            List<AccommodationPointDTO> points = await _dbService.GetPointsAsync(Filter);
+            // locaties veranderen alleen na een nieuwe run, dus bewaard per platform en gebied
+            string pointsKey = "points|" + Filter.PlatformId + "|" + Filter.RegionLevel + "|" + Filter.RegionName + "|" + LatestScrapingDate;
+            List<AccommodationPointDTO>? points = _cache.Get<List<AccommodationPointDTO>>(pointsKey);
+            if (points == null)
+            {
+                points = await _dbService.GetPointsAsync(Filter);
+                _cache.Set(pointsKey, points, TimeSpan.FromHours(6));
+            }
+
             List<object[]> rows = new List<object[]>();
             foreach (AccommodationPointDTO point in points)
             {

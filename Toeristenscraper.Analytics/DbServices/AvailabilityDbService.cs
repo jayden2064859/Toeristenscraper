@@ -4,6 +4,7 @@ using Toeristenscraper.Analytics.Models;
 using Toeristenscraper.Analytics.Options;
 using Toeristenscraper.Data;
 using Toeristenscraper.Data.Entities;
+using Microsoft.Extensions.Caching.Memory;
 
 namespace Toeristenscraper.Analytics.DbServices
 {
@@ -11,27 +12,36 @@ namespace Toeristenscraper.Analytics.DbServices
     {
         private readonly ToeristenscraperDbContext _context; // private readonly field voor de DbContext zodat het alleen binnen de class gebruikt kan worden 
         private readonly AnalyticsOptions _analyticsOptions;
-        public AvailabilityDbService(ToeristenscraperDbContext context, AnalyticsOptions analyticsOptions) // Dbcontext uit het Data project wordt gebruikt 
+        private readonly IMemoryCache _cache;
+
+        public AvailabilityDbService(ToeristenscraperDbContext context, AnalyticsOptions analyticsOptions, IMemoryCache cache)
         {
             _context = context;
             _analyticsOptions = analyticsOptions;
+            _cache = cache;
         }
 
-        // laatste dag waarop gescraped is (null als er nog geen data is), gebruikt voor de standaardperiode van de presentatielaag
+        // laatste dag waarop gescraped is (null als er nog geen data is)
+        // de Max over de hele tabel is zwaar en verandert alleen na een run, daarom 10 minuten bewaard
         public async Task<DateOnly?> GetLatestScrapingDateAsync()
         {
-            // eerst controleren of er data aanwezig is
-            bool hasData = await _context.AccommodationAvailability.AnyAsync();
-
-            if (!hasData)
+            DateOnly? cachedDate;
+            if (_cache.TryGetValue("latestScrapingDate", out cachedDate))
             {
-                return null;
+                return cachedDate;
             }
 
-            DateOnly latestScrapingDate = await _context.AccommodationAvailability.MaxAsync(a => a.ScrapingDate); // hoogste ScrapingDate in de hele tabel = de dag van de laatste run
+            DateOnly? latestScrapingDate = null;
+            bool hasData = await _context.AccommodationAvailability.AnyAsync();
+            if (hasData)
+            {
+                latestScrapingDate = await _context.AccommodationAvailability.MaxAsync(a => a.ScrapingDate);
+            }
+
+            _cache.Set("latestScrapingDate", latestScrapingDate, TimeSpan.FromMinutes(10));
             return latestScrapingDate;
         }
-        
+
         // telt per accommodatie per maand het aantal dagen en het aantal bezette dagen, het percentage berekent OccupancyCalculator
         public async Task<List<AccommodationDayCountDTO>> GetDayCountsAsync(InsightFilter filter)
         {
@@ -43,7 +53,7 @@ namespace Toeristenscraper.Analytics.DbServices
             // naam van het platform ophalen, het observatiemoment staat per platformnaam in appsettings.json
             int offsetDays = await GetObservationOffsetDaysAsync(filter.PlatformId.Value);
 
-            // welke observaties tellen: per nacht één, afhankelijk van het soort inzicht (BR-19)
+            // welke observaties tellen: per nacht één, afhankelijk van het soort inzicht 
             IQueryable<AccommodationAvailability> query;
             if (filter.InsightType == InsightType.ForwardBookings)
             {
@@ -58,44 +68,57 @@ namespace Toeristenscraper.Analytics.DbServices
                 query = GetRealisedObservations(filter, offsetDays);
             }
 
-            // 3. welk platform 
-            query = query.Where(a => a.AccommodationListing.PlatformId == filter.PlatformId);
-           
-            // 4. welk gebied 
-            if (filter.RegionName != null) // alleen accommodaties uit het gekozen gebied ophalen (bijv 'Heerlen', 'Limburg' of bij woonplaatsen 'Oosterend|Texel')
+            // 3. de listings van het gekozen platform en gebied
+            // de beschikbaarheid wordt hierna zonder join geteld, wat sneller is op de gecomprimeerde chunks
+            IQueryable<AccommodationListing> listings = _context.AccommodationListing
+                .AsNoTracking()
+                .Where(l => l.PlatformId == filter.PlatformId);
+
+            if (filter.RegionName != null)
             {
-                // woonplaatsen komen binnen als 'woonplaats|gemeente', dus bij woonplaatsniveau moet de naam gesplitst worden om de query te kunnen uitvoeren
                 if (filter.RegionLevel == RegionLevel.City)
                 {
                     string[] regionParts = RegionKey.SplitRegionKey(filter.RegionName);
                     string cityName = regionParts[0];
                     string municipalityName = regionParts[1];
-
-                    query = query.Where(a => a.AccommodationListing.City == cityName && a.AccommodationListing.Municipality == municipalityName);
+                    listings = listings.Where(l => l.City == cityName && l.Municipality == municipalityName);
                 }
-
                 else if (filter.RegionLevel == RegionLevel.Municipality)
                 {
-                    query = query.Where(a => a.AccommodationListing.Municipality == filter.RegionName);
+                    listings = listings.Where(l => l.Municipality == filter.RegionName);
                 }
-
-                else // laatst mogelijke optie is Province
+                else
                 {
-                    query = query.Where(a => a.AccommodationListing.Province == filter.RegionName);
+                    listings = listings.Where(l => l.Province == filter.RegionName);
                 }
             }
-            // 5. per accommodatie per maand de dagen tellen
-            List<AccommodationDayCountDTO> dayCounts = await query
-                .GroupBy(a => new
+
+            // per listing-ID alleen de velden die nodig zijn
+            var listingsById = await listings
+                .Select(l => new { l.AccommodationListingId, l.PlatformId, l.SourceId, l.City, l.Municipality, l.Province })
+                .ToDictionaryAsync(l => l.AccommodationListingId);
+
+            // 4. per listing-ID per maand tellen
+            var counts = await query
+                .GroupBy(a => new { a.AccommodationListingId, a.AvailabilityDate.Year, a.AvailabilityDate.Month })
+                .Select(g => new
                 {
-                    a.AccommodationListing.PlatformId,
-                    a.AccommodationListing.SourceId,
-                    a.AccommodationListing.City,
-                    a.AccommodationListing.Municipality,
-                    a.AccommodationListing.Province,
-                    a.AvailabilityDate.Year,
-                    a.AvailabilityDate.Month
+                    g.Key.AccommodationListingId,
+                    g.Key.Year,
+                    g.Key.Month,
+                    ObservedDays = g.Count(),
+                    OccupiedDays = g.Count(a => a.IsAvailable == false),
+                    FirstScrapingDate = g.Min(a => a.ScrapingDate),
+                    LastScrapingDate = g.Max(a => a.ScrapingDate)
                 })
+                .ToListAsync();
+
+            // 5. alleen de listings van het gekozen platform en gebied houden
+            // een accommodatie kan meerdere listing-versies hebben, die worden samengevoegd per PlatformId en SourceId
+            List<AccommodationDayCountDTO> dayCounts = counts
+                .Where(c => listingsById.ContainsKey(c.AccommodationListingId))
+                .Select(c => new { Count = c, Listing = listingsById[c.AccommodationListingId] })
+                .GroupBy(x => new { x.Listing.PlatformId, x.Listing.SourceId, x.Listing.City, x.Listing.Municipality, x.Listing.Province, x.Count.Year, x.Count.Month })
                 .Select(g => new AccommodationDayCountDTO
                 {
                     PlatformId = g.Key.PlatformId,
@@ -105,14 +128,14 @@ namespace Toeristenscraper.Analytics.DbServices
                     Province = g.Key.Province,
                     Year = g.Key.Year,
                     Month = g.Key.Month,
-                    ObservedDays = g.Count(), // geobserveerde dagen van deze accommodatie in deze maand
-                    OccupiedDays = g.Count(a => a.IsAvailable == false), // alleen de niet beschikbare dagen
-                    FirstScrapingDate = g.Min(a => a.ScrapingDate),
-                    LastScrapingDate = g.Max(a => a.ScrapingDate)
+                    ObservedDays = g.Sum(x => x.Count.ObservedDays),
+                    OccupiedDays = g.Sum(x => x.Count.OccupiedDays),
+                    FirstScrapingDate = g.Min(x => x.Count.FirstScrapingDate),
+                    LastScrapingDate = g.Max(x => x.Count.LastScrapingDate)
                 })
-                .ToListAsync();
+                .ToList();
 
-            return dayCounts;        
+            return dayCounts;
         }
 
         // gerealiseerde bezetting: elke nacht zoals die offsetDays dagen vóór de nacht is gescraped
@@ -232,13 +255,20 @@ namespace Toeristenscraper.Analytics.DbServices
         // eerste dag waarop gescraped is (null als er nog geen data is), ondergrens voor de datumkeuze
         public async Task<DateOnly?> GetFirstScrapingDateAsync()
         {
+            DateOnly? cachedDate;
+            if (_cache.TryGetValue("firstScrapingDate", out cachedDate))
+            {
+                return cachedDate;
+            }
+
             bool hasData = await _context.AccommodationAvailability.AnyAsync();
             if (!hasData)
             {
                 return null;
             }
-
             DateOnly firstScrapingDate = await _context.AccommodationAvailability.MinAsync(a => a.ScrapingDate);
+
+            _cache.Set("firstScrapingDate", firstScrapingDate, TimeSpan.FromDays(1)); // 1 dag bewaren, want er wordt dagelijks 1x gescraped
             return firstScrapingDate;
         }
 
