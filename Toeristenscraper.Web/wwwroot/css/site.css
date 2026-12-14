@@ -48,6 +48,11 @@ html {
     outline: none;
 }
 
+.leaflet-left .region-chip {
+    clear: none;
+    font-size: 0.95rem;
+}
+
 .bereken-btn {
     --bs-btn-color: #fff;
     --bs-btn-bg: #3182BD;
@@ -69,9 +74,32 @@ body {
 
 .panel {
     background-color: #fff;
-    border: 1px solid #B6B6B6;
+    border: 1px solid #e6e8ec;
     border-radius: 0.5rem;
+    box-shadow: 0 1px 2px rgba(16, 24, 40, 0.05), 0 1px 3px rgba(16, 24, 40, 0.08);
 }
+
+    .panel .table th {
+        font-size: 0.75rem;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+        color: #6c757d;
+        font-weight: 600;
+        border-bottom-width: 1px;
+    }
+
+    .panel .table td {
+        font-variant-numeric: tabular-nums; 
+    }
+
+    .panel .table tfoot td {
+        background-color: #f6f8fb;
+        border-top: 1px solid #dee2e6;
+    }
+
+    .panel h2 {
+        font-weight: 600;
+    }
 
 .kpi-label {
     font-size: 0.75rem;

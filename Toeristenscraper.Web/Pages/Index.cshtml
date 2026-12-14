@@ -17,7 +17,7 @@
 <div class="row g-4 mb-4">
     <!-- kaart -->
     <div class="col-xl-6 col-lg-6">
-        <div id="map" class="border rounded sticky-top" style="top: 1rem; height: calc(100vh - 2rem); min-height: 500px;"
+        <div id="map" class="panel sticky-top" style="top: 1rem; height: calc(100vh - 2rem); min-height: 500px;"
              data-region-level="@((int)Model.Filter.RegionLevel)" data-group-by="@((int)Model.Filter.GroupByRegionLevel)"></div>
     </div>
 
@@ -27,22 +27,22 @@
             <div class="row gx-3 gy-3">
                 <!-- wat -->
                 <div class="col-md-4">
-                    <label class="form-label small text-muted mb-1">Soort inzicht</label>
-                    <select class="form-select" asp-for="Filter.InsightType" asp-items="Html.GetEnumSelectList<InsightType>()"
-                            onchange="changeInsightType(this.value);"></select>
-                </div>
-                <div class="col-md-4">
                     <label class="form-label small text-muted mb-1">Platform</label>
                     <select class="form-select" asp-for="Filter.PlatformId" asp-items='new SelectList(Model.Platforms, "PlatformId", "PlatformName")'
                             onchange="this.form.submit();">
                         <option value="">Alle platforms</option>
                     </select>
                 </div>
-                <!-- peildatum, alleen zichtbaar bij vooruitboekingen -->
+                <div class="col-md-4">
+                    <label class="form-label small text-muted mb-1">Soort inzicht</label>
+                    <select class="form-select" asp-for="Filter.InsightType" asp-items="Html.GetEnumSelectList<InsightType>()"
+                            onchange="changeInsightType(this.value);"></select>
+                </div>
+                <!-- peildatum, alleen zichtbaar bij vooruitboekingen, naast het soort inzicht waar hij bij hoort -->
                 <div class="col-md-4 @(Model.Filter.InsightType == InsightType.ForwardBookings ? "" : "invisible")" id="referenceDateColumn">
                     <label class="form-label small text-muted mb-1">Peildatum</label>
                     <input type="text" id="referenceDate" class="form-control" name="Filter.ReferenceDate"
-                           value="@((Model.Filter.ReferenceDate ?? Model.LatestScrapingDate).ToString("yyyy-MM-dd"))"/>
+                           value="@((Model.Filter.ReferenceDate ?? Model.LatestScrapingDate).ToString("yyyy-MM-dd"))" />
                 </div>
 
                 <!-- waar -->
@@ -63,13 +63,13 @@
                 </div>
 
                 <!-- wanneer -->
-                <div class="col-md-4">
-                    <label class="form-label small text-muted mb-1">Van</label>
-                    <input type="text" id="fromDate" class="form-control" name="Filter.FromDate" value="@Model.Filter.FromDate.ToString("yyyy-MM-dd")" />
-                </div>
-                <div class="col-md-4">
-                    <label class="form-label small text-muted mb-1">Tot en met</label>
-                    <input type="text" id="toDate" class="form-control" name="Filter.ToDate" value="@Model.Filter.ToDate.ToString("yyyy-MM-dd")" />
+                <div class="col-md-8">
+                    <label class="form-label small text-muted mb-1">Periode</label>
+                    <div class="d-flex align-items-center gap-2">
+                        <input type="text" id="fromDate" class="form-control" name="Filter.FromDate" value="@Model.Filter.FromDate.ToString("yyyy-MM-dd")" aria-label="Van" />
+                        <span class="text-muted small">t/m</span>
+                        <input type="text" id="toDate" class="form-control" name="Filter.ToDate" value="@Model.Filter.ToDate.ToString("yyyy-MM-dd")" aria-label="Tot en met" />
+                    </div>
                 </div>
                 <div class="col-md-4 d-flex align-items-end">
                     <button type="submit" id="calculateButton" class="btn bereken-btn w-100">Bereken</button>
@@ -78,7 +78,7 @@
         </form>
         <div class="panel p-3">
             <div class="d-flex justify-content-between align-items-start">
-                <div class="row flex-grow-1">
+                <div class="row flex-grow-1 align-items-end">
                     <div class="col-4">
                         <div class="kpi-label">Bezettingsgraad</div>
                         <div class="kpi-value">@Model.FormatRate(Model.Total!.OccupancyRate)</div>
@@ -254,11 +254,11 @@
             onChange: function (dates) { setForwardBookingLimits(dates[0]); }
         }));
 
-        // ander soort inzicht: peildatum tonen of verbergen en de periode leegmaken, nog niet rekenen
+        // ander soort inzicht: peildatum tonen of verbergen en de standaardperiode invullen
         // 2 = vooruitboekingen, 1 = gerealiseerde bezetting (de waarden van InsightType)
         function changeInsightType(value) {
             const forwardBookings = value === '2';
-            document.getElementById('referenceDateColumn').classList.toggle('invisible', !forwardBookings); 
+            document.getElementById('referenceDateColumn').classList.toggle('invisible', !forwardBookings);
 
             if (forwardBookings) 
             {
@@ -415,18 +415,39 @@
             return { color: '#ffffff', weight: 1, fillColor: getColor(feature.properties), fillOpacity: areaFillOpacity };
         }
 
-        // terugknop 
-        if (mapData.features.some(function (f) { return f.properties.kind === 'selected'; })) {
-            const back = L.control({ position: 'topleft' });
-            back.onAdd = function () {
-                const button = L.DomUtil.create('button', 'btn btn-light border btn-sm');
-                button.type = 'button';
-                button.innerHTML = '&lsaquo; Terug';
-                L.DomEvent.disableClickPropagation(button);
-                button.addEventListener('click', function () { history.back(); });
-                return button;
+        // gekozen gebied linksboven naast het zoomen, met een kruisje dat het gebiedsfilter wist
+        // een stap terug kan met de terugknop van de browser
+        const selectedFeature = mapData.features.find(function (f) { return f.properties.kind === 'selected'; });
+        if (selectedFeature) {
+            const regionChip = L.control({ position: 'topleft' });
+            regionChip.onAdd = function () {
+                const div = L.DomUtil.create('div', 'region-chip bg-white border rounded-pill shadow-sm d-flex align-items-center ps-3 pe-2 py-1');
+                L.DomEvent.disableClickPropagation(div);
+
+                const name = document.createElement('strong');
+                name.textContent = selectedFeature.properties.label;
+
+                const clear = document.createElement('button');
+                clear.type = 'button';
+                clear.className = 'btn-close ms-2';
+                clear.title = 'Gebiedsfilter wissen';
+                clear.setAttribute('aria-label', 'Gebiedsfilter wissen');
+                clear.addEventListener('click', clearRegion);
+
+                div.appendChild(name);
+                div.appendChild(clear);
+                return div;
             };
-            back.addTo(map);
+            regionChip.addTo(map);
+        }
+
+        // gebiedsfilters wissen en terug naar het beginoverzicht, de andere filters blijven staan
+        function clearRegion() {
+            const params = new URLSearchParams(window.location.search);
+            params.delete('Filter.RegionLevel');
+            params.delete('Filter.RegionName');
+            params.delete('Filter.GroupByRegionLevel');
+            window.location.search = params.toString();
         }
 
         // klikken: dezelfde filters in de URL, alleen het gebied verandert. Periode, platform en peildatum blijven staan
