@@ -29,7 +29,7 @@
                 <div class="col-md-4">
                     <label class="form-label small text-muted mb-1">Soort inzicht</label>
                     <select class="form-select" asp-for="Filter.InsightType" asp-items="Html.GetEnumSelectList<InsightType>()"
-                            onchange="this.form.elements['Filter.FromDate'].value = ''; this.form.elements['Filter.ToDate'].value = ''; this.form.submit();"></select>
+                            onchange="changeInsightType(this.value);"></select>
                 </div>
                 <div class="col-md-4">
                     <label class="form-label small text-muted mb-1">Platform</label>
@@ -38,12 +38,11 @@
                         <option value="">Alle platforms</option>
                     </select>
                 </div>
-                <div class="col-md-4">
-                    @if (Model.Filter.InsightType == InsightType.ForwardBookings)
-                    {
-                        <label class="form-label small text-muted mb-1">Peildatum</label>
-                        <input type="text" id="referenceDate" class="form-control" name="Filter.ReferenceDate" value="@Model.Filter.ReferenceDate?.ToString("yyyy-MM-dd")" />
-                    }
+                <!-- peildatum, alleen zichtbaar bij vooruitboekingen -->
+                <div class="col-md-4 @(Model.Filter.InsightType == InsightType.ForwardBookings ? "" : "invisible")" id="referenceDateColumn">
+                    <label class="form-label small text-muted mb-1">Peildatum</label>
+                    <input type="text" id="referenceDate" class="form-control" name="Filter.ReferenceDate"
+                           value="@((Model.Filter.ReferenceDate ?? Model.LatestScrapingDate).ToString("yyyy-MM-dd"))"/>
                 </div>
 
                 <!-- waar -->
@@ -220,22 +219,46 @@
             minDate: '@Model.MinDate.ToString("yyyy-MM-dd")', maxDate: '@Model.MaxDate.ToString("yyyy-MM-dd")'
         }));
 
-        flatpickr('#fromDate', Object.assign({}, dateOptions, {
+        // 'tot en met' kan nooit vóór 'van' liggen
+        const fromPicker = flatpickr('#fromDate', Object.assign({}, dateOptions, {
             minDate: '@Model.MinDate.ToString("yyyy-MM-dd")', maxDate: '@Model.MaxDate.ToString("yyyy-MM-dd")',
             onChange: function (dates) { toPicker.set('minDate', dates[0]); }
         }));
 
-        // peildatum bestaat alleen bij vooruitboekingen. Een nieuwe peildatum geeft nieuwe grenzen, dus de periode opnieuw laten bepalen
-        if (document.getElementById('referenceDate')) {
-            flatpickr('#referenceDate', Object.assign({}, dateOptions, {
-                minDate: '@Model.FirstScrapingDate.ToString("yyyy-MM-dd")', maxDate: '@Model.LatestScrapingDate.ToString("yyyy-MM-dd")',
-                onChange: function () {
-                    const form = document.getElementById('referenceDate').form;
-                    form.elements['Filter.FromDate'].value = '';
-                    form.elements['Filter.ToDate'].value = '';
-                    form.submit();
-                }
-            }));
+        // nieuwe grenzen voor de periode, de datums worden leeggemaakt zodat de server bij Bereken de standaardperiode kiest
+        function setPeriodLimits(minDate, maxDate) {
+            fromPicker.clear();
+            toPicker.clear();
+            fromPicker.set('minDate', minDate);
+            fromPicker.set('maxDate', maxDate);
+            toPicker.set('minDate', minDate);
+            toPicker.set('maxDate', maxDate);
+        }
+
+        // vooruitboekingen: nachten vanaf de peildatum tot een jaar vooruit
+        function setForwardBookingLimits(referenceDate) {
+            const maxDate = new Date(referenceDate);
+            maxDate.setDate(maxDate.getDate() + 365);
+            setPeriodLimits(referenceDate, maxDate);
+        }
+
+        // peildatum kiezen rekent nog niet, pas na Bereken
+        const referencePicker = flatpickr('#referenceDate', Object.assign({}, dateOptions, {
+            minDate: '@Model.FirstScrapingDate.ToString("yyyy-MM-dd")', maxDate: '@Model.LatestScrapingDate.ToString("yyyy-MM-dd")',
+            onChange: function (dates) { setForwardBookingLimits(dates[0]); }
+        }));
+
+        // ander soort inzicht: peildatum tonen of verbergen en de periode leegmaken, nog niet rekenen
+        // 2 = vooruitboekingen, 1 = gerealiseerde bezetting (de waarden van InsightType)
+        function changeInsightType(value) {
+            const forwardBookings = value === '2';
+            document.getElementById('referenceDateColumn').classList.toggle('invisible', !forwardBookings); 
+
+            if (forwardBookings) {
+                setForwardBookingLimits(referencePicker.selectedDates[0]);
+            } else {
+                setPeriodLimits('@Model.FirstScrapingDate.ToString("yyyy-MM-dd")', '@Model.LatestScrapingDate.ToString("yyyy-MM-dd")');
+            }
         }
         // tijdens het laden laten zien dat er gerekend wordt
         const calculateButton = document.getElementById('calculateButton');
@@ -337,11 +360,27 @@
             return '#08519c';
         }
 
+        // cijfers van een vlak voor de hele periode of voor de maand uit de slider, null als het gebied die maand geen data heeft
+        function getAreaValues(properties) {
+            if (selectedMonth === null) {
+                return { rate: properties.rate, count: properties.count, label: properties.label, tooltip: properties.tooltip };
+            }
+            if (!properties.months || !properties.months[selectedMonth]) {
+                return null;
+            }
+            const m = properties.months[selectedMonth];
+            return { rate: m[0], count: m[1], label: m[2], tooltip: m[3] };
+        }
+
         function getColor(properties) {
-            if (properties.count < minAccommodations) {
+            const values = getAreaValues(properties);
+            if (values === null) {
+                return '#e0e0e0'; // geen accommodaties in deze maand
+            }
+            if (values.count < minAccommodations) {
                 return '#bdbdbd';
             }
-            return getRateColor(properties.rate);
+            return getRateColor(values.rate);
         }
 
         function getStyle(feature) {
@@ -459,20 +498,28 @@
         legend.addTo(map);
         
         // labels die elkaar overlappen overslaan, het gebied met de meeste accommodaties krijgt voorrang
-        // een overgeslagen gebied toont zijn cijfers bij aanwijzen, en bij verder inzoomen komt er vanzelf ruimte voor zijn label
+        // eerst alle labels meten en daarna pas wijzigen: meten na een wijziging dwingt de browser de pagina steeds opnieuw op te bouwen
         function hideOverlappingLabels() {
-            const placed = []; // vakjes van de labels die al staan
-            const layers = areaLayer.getLayers().slice();
+            const layers = [];
+            areaLayer.eachLayer(function (layer) {
+                if (layer.getTooltip() && layer.getTooltip().getElement()) {
+                    layers.push(layer);
+                }
+            });
             layers.sort(function (a, b) { return b.feature.properties.count - a.feature.properties.count; });
 
+            // 1. alle vakjes in één keer meten
+            const boxes = [];
             for (const layer of layers) {
-                const tooltip = layer.getTooltip();
-                if (!tooltip || !tooltip.getElement()) {
-                    continue;
-                }
+                boxes.push(layer.getTooltip().getElement().getBoundingClientRect());
+            }
 
-                const box = tooltip.getElement().getBoundingClientRect();
-                const margin = 4; 
+            // 2. bepalen welke labels overlappen, nog zonder iets te wijzigen
+            const margin = 4;
+            const placed = [];
+            const overlapping = [];
+            for (let i = 0; i < layers.length; i++) {
+                const box = boxes[i];
                 let overlaps = false;
                 for (const other of placed) {
                     if (box.left - margin < other.right && box.right + margin > other.left &&
@@ -481,14 +528,17 @@
                         break;
                     }
                 }
-
                 if (overlaps) {
-                    layer.unbindTooltip();
-                    layer.bindTooltip(getAreaValues(layer.feature.properties).tooltip, { sticky: true });
-                }
-                else {
+                    overlapping.push(layers[i]);
+                } else {
                     placed.push(box);
                 }
+            }
+
+            // 3. pas nu de overlappende labels vervangen door een tooltip bij aanwijzen
+            for (const layer of overlapping) {
+                layer.unbindTooltip();
+                layer.bindTooltip(getAreaValues(layer.feature.properties).tooltip, { sticky: true });
             }
         }
 
@@ -513,7 +563,7 @@
         map.on('zoomend', updateLabels);
         updateLabels();
 
-        // accommodaties als bolletjes: alles wordt één keer geladen, de gebruiker kiest zelf of ze getekend worden, en alleen wat in beeld is wordt getekend
+        // accommodaties als bolletjes: alles wordt één keer geladen, en pas getekend als de gebruiker ze aanzet
         const points = JSON.parse(document.getElementById('pointData').textContent); // [breedte, lengte, bezetting %, bezette nachten, exact, titel, url, platform]
         const pointLayer = L.layerGroup().addTo(map);
 
@@ -546,31 +596,36 @@
             return content;
         }
 
-        function updatePoints() {
+        // grootte van de bolletjes per zoomniveau, kleiner als je verder uitgezoomd bent
+        function getPointRadius() {
+            if (map.getZoom() < 9) {
+                return 1.5;
+            }
+            if (map.getZoom() < 12) {
+                return 2.5;
+            }
+            return 4;
+        }
+
+        // bolletjes één keer aanmaken bij een andere keuze rechtsboven, niet bij elke verschuiving of zoom
+        function buildPoints() {
             pointLayer.clearLayers();
             const showPoints = pointMode !== 'none';
 
-            // vlakken lichter als de bolletjes zichtbaar zijn, zodat drukke gebieden zoals Amsterdam niet dichtslibben
-            areaFillOpacity = showPoints ? 0.25 : 0.8;
-            areaLayer.setStyle(getStyle);
+            // vlakken lichter als de bolletjes zichtbaar zijn, alleen opnieuw stylen als het echt verandert
+            const newFillOpacity = showPoints ? 0.25 : 0.8;
+            if (newFillOpacity !== areaFillOpacity) {
+                areaFillOpacity = newFillOpacity;
+                areaLayer.setStyle(getStyle);
+            }
             if (!showPoints) {
                 return;
             }
 
-            // kleinere bolletjes als je verder uitgezoomd bent, zodat drukke gebieden leesbaar blijven
-            const bounds = map.getBounds().pad(0.1);
-            let radius = 4;
-            if (map.getZoom() < 9) {
-                radius = 1.5;
-            }
-            else if (map.getZoom() < 12) {
-                radius = 2.5;
-            }
-
+            // laag even van de kaart, zodat de kaart niet bij elk toegevoegd bolletje opnieuw tekent
+            pointLayer.remove();
+            const radius = getPointRadius();
             for (const p of points) {
-                if (!bounds.contains([p[0], p[1]])) {
-                    continue;
-                }
                 if (pointMode === 'exact' && p[4] !== 1) { // benaderde locatie overslaan
                     continue;
                 }
@@ -578,11 +633,23 @@
                     radius: radius, weight: 0.5, color: '#333333',
                     fillColor: getRateColor(p[2] / 100), fillOpacity: 0.9
                 })
-                    .bindTooltip(p[2] + '% bezet, ' + p[3].toLocaleString('nl-NL') + ' bezette nachten')
+                    .bindTooltip(function () { return p[2] + '% bezet, ' + p[3].toLocaleString('nl-NL') + ' bezette nachten'; })
                     .bindPopup(function () { return createPopup(p); }, { autoPan: false })
                     .addTo(pointLayer);
             }
+            pointLayer.addTo(map);
         }
+
+        // bij zoomen alleen de grootte aanpassen, en alleen als die echt verandert
+        let currentRadius = getPointRadius();
+        map.on('zoomend', function () {
+            const radius = getPointRadius();
+            if (radius === currentRadius) {
+                return;
+            }
+            currentRadius = radius;
+            pointLayer.eachLayer(function (marker) { marker.setRadius(radius); });
+        });
 
         // slider linksonder: hele periode of één maand. Alleen de kleuren en labels van de vlakken veranderen, de tabellen en bolletjes tonen de hele periode
         if (months.length > 1) {
@@ -650,32 +717,8 @@
             else {
                 pointMode = 'all';
             }
-            updatePoints();
+            buildPoints();
         });
-        map.on('moveend', updatePoints);
-        updatePoints();
-
-        // cijfers van een vlak voor de hele periode of voor de maand uit de slider, null als het gebied die maand geen data heeft
-        function getAreaValues(properties) {
-            if (selectedMonth === null) {
-                return { rate: properties.rate, count: properties.count, label: properties.label, tooltip: properties.tooltip };
-            }
-            if (!properties.months || !properties.months[selectedMonth]) {
-                return null;
-            }
-            const m = properties.months[selectedMonth];
-            return { rate: m[0], count: m[1], label: m[2], tooltip: m[3] };
-        }
-
-        function getColor(properties) {
-            const values = getAreaValues(properties);
-            if (values === null) {
-                return '#e0e0e0'; // geen accommodaties in deze maand
-            }
-            if (values.count < minAccommodations) {
-                return '#bdbdbd';
-            }
-            return getRateColor(values.rate);
-        }
+        buildPoints();
     </script>
 }
