@@ -38,27 +38,25 @@ namespace Toeristenscraper.Analytics.Calculations
             // 1. maanden per accommodatie samenvoegen, zodat elke accommodatie 1 keer telt
             List<AccommodationDayCountDTO> perAccommodation = SumPerAccommodation(dayCounts);
 
-            // 2. per gebied en platform groeperen en per groep tellen en middelen
+            // 2. per gebied groeperen 
             // bij woonplaatsen telt de gemeente mee in de groep, zodat gelijknamige woonplaatsen (bijv Oosterend op Texel en op Terschelling) apart blijven
             List<RegionOccupancyDTO> results = perAccommodation
                 .GroupBy(a => new
                 {
                     RegionName = GetRegionName(a, groupByRegionLevel),
-                    Municipality = groupByRegionLevel == RegionLevel.City ? a.Municipality : null,
-                    a.PlatformId
+                    Municipality = groupByRegionLevel == RegionLevel.City ? a.Municipality : null
+                   
                 })
                 .Select(g => new RegionOccupancyDTO
                 {
                     RegionName = g.Key.RegionName,
                     Municipality = g.Key.Municipality,
-                    PlatformId = g.Key.PlatformId,
                     AccommodationCount = g.Count(),
                     OccupiedDays = g.Sum(a => a.OccupiedDays),
                     OccupancyRate = g.Average(a => GetOccupancy(a))
                 })
                 .OrderBy(r => r.RegionName)
                 .ThenBy(r => r.Municipality)
-                .ThenBy(r => r.PlatformId)
                 .ToList();
 
             return results;

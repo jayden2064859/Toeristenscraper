@@ -264,10 +264,9 @@
         const mapElement = document.getElementById('map');
         const groupByLevel = parseInt(mapElement.dataset.groupBy); // 1 = woonplaats, 2 = gemeente, 3 = provincie
         const regionLevel = parseInt(mapElement.dataset.regionLevel);
-        const pointZoom = 10; // bolletjes pas tonen vanaf dit zoomniveau
         let areaFillOpacity = 0.8; 
         const minAccommodations = 10; // minder accommodaties geeft geen betrouwbaar percentage, dat vlak wordt grijs
-        const labelZoom = 11; // gebiedslabels pas tonen vanaf dit zoomniveau
+        const labelZoom = 9; // gebiedslabels pas tonen vanaf dit zoomniveau
         const netherlands = L.latLngBounds([50.70, 3.30], [53.60, 7.25]);
         const map = L.map('map', { maxBounds: netherlands.pad(0.15), maxBoundsViscosity: 1.0, zoomSnap: 0.5, preferCanvas: true });
         map.setMinZoom(map.getBoundsZoom(netherlands));
@@ -462,7 +461,7 @@
         map.on('zoomend', updateLabels);
         updateLabels();
 
-        // accommodaties als bolletjes: alles wordt één keer geladen, maar pas vanaf pointZoom getekend, en alleen wat in beeld is
+        // accommodaties als bolletjes: alles wordt één keer geladen, de gebruiker kiest zelf of ze getekend worden, en alleen wat in beeld is wordt getekend
         const points = JSON.parse(document.getElementById('pointData').textContent); // [breedte, lengte, bezetting %, bezette nachten, exact, titel, url, platform]
         const pointLayer = L.layerGroup().addTo(map);
 
@@ -497,15 +496,7 @@
 
         function updatePoints() {
             pointLayer.clearLayers();
-            // keuzeblok alleen tonen als je ver genoeg bent ingezoomd om bolletjes te zien
-            const zoomedInEnough = map.getZoom() >= pointZoom;
-            if (zoomedInEnough) {
-                pointControl.getContainer().style.display = '';
-            }
-            else {
-                pointControl.getContainer().style.display = 'none';
-            }
-            const showPoints = pointMode !== 'none' && map.getZoom() >= pointZoom;
+            const showPoints = pointMode !== 'none';
 
             // vlakken lichter als de bolletjes zichtbaar zijn, zodat drukke gebieden zoals Amsterdam niet dichtslibben
             areaFillOpacity = showPoints ? 0.25 : 0.8;
@@ -514,11 +505,16 @@
                 return;
             }
 
+            // kleinere bolletjes als je verder uitgezoomd bent, zodat drukke gebieden leesbaar blijven
             const bounds = map.getBounds().pad(0.1);
             let radius = 4;
-            if (map.getZoom() < 12) {
+            if (map.getZoom() < 9) {
+                radius = 1.5;
+            }
+            else if (map.getZoom() < 12) {
                 radius = 2.5;
             }
+
             for (const p of points) {
                 if (!bounds.contains([p[0], p[1]])) {
                     continue;
@@ -535,17 +531,22 @@
                     .addTo(pointLayer);
             }
         }
-
-        // keuze welke accommodaties zichtbaar zijn
-        let pointMode = 'all';
-        const noPoints = L.layerGroup();
+        // keuze welke accommodaties zichtbaar zijn, standaard geen zodat de gebiedskleuren eerst te zien zijn
+        // de gebruiker kiest zelf voor de bolletjes, en ziet ze dan op elk zoomniveau
+        let pointMode = 'none';
+        const noPoints = L.layerGroup().addTo(map); // standaard geen accommodaties
         const exactPoints = L.layerGroup();
-        const allPoints = L.layerGroup().addTo(map); // standaard alle locaties
+        const allPoints = L.layerGroup();
         const pointControl = L.control.layers({
-            'Geen accommodaties': noPoints,
-            'Alleen exacte locaties': exactPoints,
-            'Alle locaties': allPoints
+            'Verbergen': noPoints,
+            'Exacte locaties': exactPoints,
+            'Alle': allPoints
         }, null, { position: 'topright', collapsed: false }).addTo(map);
+
+        // kopje boven de keuzes, zodat de korte opties duidelijk over accommodaties gaan
+        const pointTitle = L.DomUtil.create('div', 'fw-semibold small mb-1');
+        pointTitle.textContent = 'Accommodaties';
+        pointControl.getContainer().prepend(pointTitle);
 
         map.on('baselayerchange', function (e) {
             if (e.layer === noPoints) {
