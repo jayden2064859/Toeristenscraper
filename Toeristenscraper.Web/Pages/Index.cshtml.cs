@@ -29,6 +29,7 @@ namespace Toeristenscraper.Web.Pages
         public DateOnly FirstScrapingDate { get; set; }
         public int ObservationOffsetDays { get; set; }
         public DateOnly MinDate { get; set; } // vroegste nacht die gekozen kan worden
+        public DateOnly RealisedMinDate { get; set; } // vroegste nacht met een observatie, voor het wisselen naar gerealiseerde bezetting in de browser
         public DateOnly MaxDate { get; set; } // laatste nacht die gekozen kan worden
         public DateOnly LatestScrapingDate { get; set; }
 
@@ -49,6 +50,7 @@ namespace Toeristenscraper.Web.Pages
         public string PointData { get; set; } = "[]"; // locaties van de accommodaties voor de kaart
         public string MapData { get; set; } = string.Empty; // GeoJSON voor de kaart
         public string MonthData { get; set; } = "[]"; // maanden voor de slider
+        public string CsvContext { get; set; } = "[]"; // de berekende filters voor de CSV-download: [kolomnaam, waarde]
         public async Task OnGetAsync()
         {
             Platforms = await _dbService.GetPlatformsAsync();
@@ -86,6 +88,7 @@ namespace Toeristenscraper.Web.Pages
                 }
                 ObservationOffsetText = "samengevoegd uit " + string.Join(" en ", platformTexts);
             }
+            RealisedMinDate = FirstScrapingDate.AddDays(ObservationOffsetDays);
 
             if (Filter.InsightType == InsightType.ForwardBookings)
             {
@@ -136,6 +139,42 @@ namespace Toeristenscraper.Web.Pages
             }
             MonthData = JsonSerializer.Serialize(months);
 
+            // de filters waarmee berekend is, als kolommen in de CSV, zodat een export herleidbaar blijft
+            string insightType = "Gerealiseerde bezetting";
+            string referenceDate = "";
+            if (Filter.InsightType == InsightType.ForwardBookings)
+            {
+                insightType = "Vooruitboekingen";
+                referenceDate = Filter.ReferenceDate?.ToString("yyyy-MM-dd") ?? "";
+            }
+
+            string platformName = "Alle platforms";
+            foreach (Platform platform in Platforms)
+            {
+                if (platform.PlatformId == Filter.PlatformId)
+                {
+                    platformName = platform.PlatformName;
+                }
+            }
+
+            string region = "Alle gebieden";
+            if (Filter.RegionName != null)
+            {
+                region = RegionKey.GetFullRegionNameForUI(Filter.RegionName);
+            }
+
+            List<string[]> csvContext = new List<string[]>
+            {
+                new string[] { "Soort inzicht", insightType },
+                new string[] { "Platform", platformName },
+                new string[] { "Peildatum", referenceDate },
+                new string[] { "Gebiedsniveau", GetRegionLevelName(Filter.RegionLevel) },
+                new string[] { "Gebied", region },
+                new string[] { "Van", Filter.FromDate.ToString("yyyy-MM-dd") },
+                new string[] { "Tot en met", Filter.ToDate.ToString("yyyy-MM-dd") }
+            };
+            CsvContext = JsonSerializer.Serialize(csvContext);
+
             Metadata = new InsightMetadata(Filter, dayCounts, ObservationOffsetDays);
             MapData = await BuildMapDataAsync(dayCounts);
             PointData = await BuildPointDataAsync(dayCounts);
@@ -144,7 +183,7 @@ namespace Toeristenscraper.Web.Pages
         // gerealiseerde bezetting: nachten vanaf de eerste nacht met een observatie tot en met de laatste scrapedag
         private void SetRealisedPeriod()
         {
-            MinDate = FirstScrapingDate.AddDays(ObservationOffsetDays);
+            MinDate = RealisedMinDate;
             MaxDate = LatestScrapingDate;
 
             // standaardperiode: de laatste 30 dagen tot en met de laatste run
@@ -185,7 +224,6 @@ namespace Toeristenscraper.Web.Pages
             }
             KeepPeriodWithinLimits();
         }
-
         // periode binnen de grenzen van het gekozen inzicht houden
         private void KeepPeriodWithinLimits()
         {
@@ -319,9 +357,9 @@ namespace Toeristenscraper.Web.Pages
 
         // per gebied per maand: bezettingsgraad, aantal accommodaties, label en tooltip, voor de slider op de kaart
         // per maand dezelfde berekening als de tabel 'Per gebied', alleen met de rijen van die maand
-        private Dictionary<string, Dictionary<string, object[]>> CalculatePerRegionPerMonth(List<AccommodationDayCountDTO> dayCounts)
+        private Dictionary<string, Dictionary<string, object?[]>> CalculatePerRegionPerMonth(List<AccommodationDayCountDTO> dayCounts)
         {
-            Dictionary<string, Dictionary<string, object[]>> result = new Dictionary<string, Dictionary<string, object[]>>();
+            Dictionary<string, Dictionary<string, object?[]>> result = new Dictionary<string, Dictionary<string, object?[]>>();
             foreach (MonthOccupancyDTO month in PerMonth)
             {
                 List<AccommodationDayCountDTO> monthRows = dayCounts.Where(r => r.Year == month.Year && r.Month == month.Month).ToList();
@@ -336,12 +374,12 @@ namespace Toeristenscraper.Web.Pages
                     }
                     if (!result.ContainsKey(key))
                     {
-                        result[key] = new Dictionary<string, object[]>();
+                        result[key] = new Dictionary<string, object?[]>();
                     }
 
                     string label = region.RegionName + " " + FormatRate(region.OccupancyRate);
                     string tooltip = FormatRegion(region) + ": " + FormatRate(region.OccupancyRate) + " van " + region.AccommodationCount + " accommodaties";
-                    result[key][monthKey] = new object[] { region.OccupancyRate, region.AccommodationCount, label, tooltip };
+                    result[key][monthKey] = new object?[] { region.OccupancyRate, region.AccommodationCount, label, tooltip };
                 }
             }
             return result;
@@ -352,7 +390,7 @@ namespace Toeristenscraper.Web.Pages
         {
             List<object> features = new List<object>();
 
-            Dictionary<string, Dictionary<string, object[]>> perRegionPerMonth = CalculatePerRegionPerMonth(dayCounts);
+            Dictionary<string, Dictionary<string, object?[]>> perRegionPerMonth = CalculatePerRegionPerMonth(dayCounts);
 
             // per gebied van 'Opdelen per' de woonplaatsen waar listings van zijn. Alleen die woonplaatsen worden gekleurd,
             // zodat een deels gescrapete gemeente niet over de hele oppervlakte gekleurd wordt

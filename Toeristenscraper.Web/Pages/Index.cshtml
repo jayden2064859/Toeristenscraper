@@ -208,6 +208,7 @@
 <script type="application/json" id="mapData">@Html.Raw(Model.MapData)</script>
 <script type="application/json" id="pointData">@Html.Raw(Model.PointData)</script>
 <script type="application/json" id="monthData">@Html.Raw(Model.MonthData)</script>
+<script type="application/json" id="csvContext">@Html.Raw(Model.CsvContext)</script>
 
 @section Scripts {
     <script src="~/lib/flatpickr/dist/flatpickr.min.js"></script>
@@ -225,7 +226,7 @@
             onChange: function (dates) { toPicker.set('minDate', dates[0]); }
         }));
 
-        // nieuwe grenzen voor de periode, de datums worden leeggemaakt zodat de server bij Bereken de standaardperiode kiest
+        // nieuwe grenzen voor de periode, de oude datums worden eerst leeggemaakt
         function setPeriodLimits(minDate, maxDate) {
             fromPicker.clear();
             toPicker.clear();
@@ -235,11 +236,16 @@
             toPicker.set('maxDate', maxDate);
         }
 
-        // vooruitboekingen: nachten vanaf de peildatum tot een jaar vooruit
+        // vooruitboekingen: nachten vanaf de peildatum tot een jaar vooruit, standaard de eerste 30 dagen
         function setForwardBookingLimits(referenceDate) {
             const maxDate = new Date(referenceDate);
             maxDate.setDate(maxDate.getDate() + 365);
             setPeriodLimits(referenceDate, maxDate);
+
+            const defaultToDate = new Date(referenceDate);
+            defaultToDate.setDate(defaultToDate.getDate() + 30);
+            fromPicker.setDate(referenceDate);
+            toPicker.setDate(defaultToDate);
         }
 
         // peildatum kiezen rekent nog niet, pas na Bereken
@@ -254,10 +260,17 @@
             const forwardBookings = value === '2';
             document.getElementById('referenceDateColumn').classList.toggle('invisible', !forwardBookings); 
 
-            if (forwardBookings) {
+            if (forwardBookings) 
+            {
                 setForwardBookingLimits(referencePicker.selectedDates[0]);
-            } else {
-                setPeriodLimits('@Model.FirstScrapingDate.ToString("yyyy-MM-dd")', '@Model.LatestScrapingDate.ToString("yyyy-MM-dd")');
+            } 
+            else {
+                // gerealiseerde bezetting: dezelfde grenzen en standaardperiode als de server, de laatste 30 dagen maar nooit vóór de eerste nacht met een observatie
+                const realisedMinDate = new Date('@Model.RealisedMinDate.ToString("yyyy-MM-dd")');
+                const defaultFromDate = new Date('@Model.LatestScrapingDate.AddDays(-30).ToString("yyyy-MM-dd")');
+                setPeriodLimits(realisedMinDate, '@Model.LatestScrapingDate.ToString("yyyy-MM-dd")');
+                fromPicker.setDate(defaultFromDate < realisedMinDate ? realisedMinDate : defaultFromDate);
+                toPicker.setDate('@Model.LatestScrapingDate.ToString("yyyy-MM-dd")');
             }
         }
         // tijdens het laden laten zien dat er gerekend wordt
@@ -303,9 +316,14 @@
         // tabel als CSV downloaden, alle regels en niet alleen de zichtbare pagina
         // puntkomma als scheidingsteken en komma als decimaalteken
         function downloadCsv(tbodyId, firstColumn, fileName) {
-            const lines = [firstColumn + ';Accommodaties;Bezette nachten;Bezettingsgraad (%)'];
+            // de filters waarmee berekend is staan op elke rij, zodat meerdere exports samen te voegen zijn
+            const context = JSON.parse(document.getElementById('csvContext').textContent);
+            const contextNames = context.map(function (c) { return c[0]; });
+            const contextValues = context.map(function (c) { return c[1]; });
+
+            const lines = [contextNames.concat([firstColumn, 'Accommodaties', 'Bezette nachten', 'Bezettingsgraad (%)']).join(';')];
             for (const row of document.querySelectorAll('#' + tbodyId + ' tr')) {
-                lines.push([row.dataset.name, row.dataset.count, row.dataset.nights, row.dataset.rate].join(';'));
+                lines.push(contextValues.concat([row.dataset.name, row.dataset.count, row.dataset.nights, row.dataset.rate]).join(';'));
             }
 
             // het teken aan het begin zorgt dat Excel letters als é en â goed toont
@@ -320,7 +338,7 @@
         // de periode in de bestandsnaam, zodat een export later nog herleidbaar is
         const csvPeriod = '@Model.Filter.FromDate.ToString("yyyy-MM-dd")_tm_@Model.Filter.ToDate.ToString("yyyy-MM-dd")';
         document.getElementById('downloadRegionCsv').addEventListener('click', function () {
-            downloadCsv('regionRows', 'Gebied', 'bezetting_per_gebied_' + csvPeriod + '.csv');
+            downloadCsv('regionRows', '@(Model.GroupByOptions.FirstOrDefault(o => o.Value == ((int)Model.Filter.GroupByRegionLevel).ToString())?.Text)', 'bezetting_per_gebied_' + csvPeriod + '.csv');
         });
         document.getElementById('downloadMonthCsv').addEventListener('click', function () {
             downloadCsv('monthRows', 'Maand', 'bezetting_per_maand_' + csvPeriod + '.csv');
