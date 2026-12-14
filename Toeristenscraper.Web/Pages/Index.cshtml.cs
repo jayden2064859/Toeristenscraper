@@ -295,9 +295,24 @@ namespace Toeristenscraper.Web.Pages
             {
                 type = "Feature",
                 geometry = geometry,
-                properties = new { kind, key, label, tooltip, rate, count, nights, months }
+                properties = new { kind, key, label, tooltip, rate, count, nights, months, labelPoint = GetLabelPoint(geometry) }
             };
             return feature;
+        }
+
+        // labelpunt binnen het grootste stuk van een vlak, zodat het percentage bij een gebied uit meerdere stukken op het grootste stuk staat
+        private static double[] GetLabelPoint(Geometry geometry)
+        {
+            Geometry largest = geometry.GetGeometryN(0);
+            for (int i = 1; i < geometry.NumGeometries; i++)
+            {
+                if (geometry.GetGeometryN(i).Area > largest.Area)
+                {
+                    largest = geometry.GetGeometryN(i);
+                }
+            }
+            Point point = largest.InteriorPoint;
+            return new double[] { Math.Round(point.Y, 5), Math.Round(point.X, 5) }; // [breedte, lengte] zoals Leaflet verwacht
         }
 
         // bezettingsgraad als percentage, of een streepje als er geen data is

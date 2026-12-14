@@ -462,14 +462,16 @@
         function onEachFeature(feature, layer) {
             const properties = feature.properties;
 
-            // buren hebben geen label: hun naam verschijnt bij aanwijzen
+            // buren van een gebeied hebben geen label: hun naam verschijnt bij aanwijzen
             if (properties.kind === 'neighbour' || properties.kind === 'neighbourNoData') {
                 layer.bindTooltip(properties.tooltip, { sticky: true });
             }
 
             // aanwijzen: het vlak licht op
             layer.on('mouseover', function () {
-                if (properties.kind !== 'selected') {
+                if (properties.kind === 'area') {
+                    layer.setStyle({ fillOpacity: Math.min(areaFillOpacity + 0.2, 1) });
+                } else if (properties.kind !== 'selected') {
                     layer.setStyle({ weight: 3, color: '#333333' });
                 }
             });
@@ -591,6 +593,8 @@
                     layer.bindTooltip('Geen accommodaties in deze maand', { sticky: true });
                 } else if (showLabels) {
                     layer.bindTooltip(values.label, { permanent: true, direction: 'center', className: 'map-label' });
+                    layer.openTooltip(layer.feature.properties.labelPoint); // op het grootste stuk van het vlak
+                
                 } else {
                     layer.bindTooltip(values.tooltip, { sticky: true });
                 }
