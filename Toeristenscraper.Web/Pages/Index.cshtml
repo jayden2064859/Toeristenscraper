@@ -118,7 +118,16 @@
         <div class="row g-3 mt-1">
             <div class="col-12 small">
                     <div class="panel p-3">
-                <h2 class="h6">Per gebied</h2>
+                    <div class="d-flex justify-content-between align-items-center mb-2">
+                        <h2 class="h6 mb-0">Per gebied</h2>
+                        <button type="button" id="downloadRegionCsv" class="btn btn-outline-secondary btn-sm rounded-circle d-inline-flex align-items-center justify-content-center p-0"
+                                style="width: 32px; height: 32px;" title="Download als CSV" aria-label="Download als CSV">
+                            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16">
+                                <path d="M.5 9.9a.5.5 0 0 1 .5.5v2.5a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-2.5a.5.5 0 0 1 1 0v2.5a2 2 0 0 1-2 2H2a2 2 0 0 1-2-2v-2.5a.5.5 0 0 1 .5-.5" />
+                                <path d="M7.646 11.854a.5.5 0 0 0 .708 0l3-3a.5.5 0 0 0-.708-.708L8.5 10.293V1.5a.5.5 0 0 0-1 0v8.793L5.354 8.146a.5.5 0 1 0-.708.708z" />
+                            </svg>
+                        </button>
+                    </div>
                 <table class="table table-sm">
                     <thead>
                         <tr>
@@ -131,12 +140,13 @@
                     <tbody id="regionRows">
                         @foreach (var region in Model.PerRegion)
                         {
-                            <tr>
-                                <td>@Model.FormatRegion(region)</td>
-                                <td class="text-end">@Model.FormatNumber(region.AccommodationCount, "N0")</td>
-                                <td class="text-end">@Model.FormatNumber(region.OccupiedDays, "N0")</td>
-                                <td class="text-end">@Model.FormatRate(region.OccupancyRate)</td>
-                            </tr>
+                                <tr data-name="@Model.FormatRegion(region)" data-count="@region.AccommodationCount"
+                                    data-nights="@region.OccupiedDays" data-rate="@Model.FormatNumber(region.OccupancyRate * 100, "0.0")">
+                                    <td>@Model.FormatRegion(region)</td>
+                                    <td class="text-end">@Model.FormatNumber(region.AccommodationCount, "N0")</td>
+                                    <td class="text-end">@Model.FormatNumber(region.OccupiedDays, "N0")</td>
+                                    <td class="text-end">@Model.FormatRate(region.OccupancyRate)</td>
+                                </tr>
                         }
                     </tbody>
                     <tfoot>
@@ -158,7 +168,16 @@
 
             <div class="col-12 small">
                 <div class="panel p-3">
-                <h2 class="h6">Per maand</h2>
+                    <div class="d-flex justify-content-between align-items-center mb-2">
+                        <h2 class="h6 mb-0">Per maand</h2>
+                        <button type="button" id="downloadMonthCsv" class="btn btn-outline-secondary btn-sm rounded-circle d-inline-flex align-items-center justify-content-center p-0"
+                                style="width: 32px; height: 32px;" title="Download als CSV" aria-label="Download als CSV">
+                            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16">
+                                <path d="M.5 9.9a.5.5 0 0 1 .5.5v2.5a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-2.5a.5.5 0 0 1 1 0v2.5a2 2 0 0 1-2 2H2a2 2 0 0 1-2-2v-2.5a.5.5 0 0 1 .5-.5" />
+                                <path d="M7.646 11.854a.5.5 0 0 0 .708 0l3-3a.5.5 0 0 0-.708-.708L8.5 10.293V1.5a.5.5 0 0 0-1 0v8.793L5.354 8.146a.5.5 0 1 0-.708.708z" />
+                            </svg>
+                        </button>
+                    </div>
                 <table class="table table-sm">
                     <thead>
                         <tr>
@@ -168,15 +187,16 @@
                             <th class="text-end">Bezettingsgraad</th>
                         </tr>
                     </thead>
-                    <tbody>
-                        @foreach (var month in Model.PerMonth)
-                        {
-                            <tr>
-                                <td>@Model.FormatMonth(month.Year, month.Month)</td>
-                                <td class="text-end">@Model.FormatNumber(month.AccommodationCount, "N0")</td>
-                                <td class="text-end">@Model.FormatNumber(month.OccupiedDays, "N0")</td>
-                                <td class="text-end">@Model.FormatRate(month.OccupancyRate)</td>
-                            </tr>
+                        <tbody id="monthRows">
+                            @foreach (var month in Model.PerMonth)
+                            {
+                                <tr data-name="@(month.Year + "-" + month.Month.ToString("00"))" data-count="@month.AccommodationCount"
+                                    data-nights="@month.OccupiedDays" data-rate="@Model.FormatNumber(month.OccupancyRate * 100, "0.0")">
+                                    <td>@Model.FormatMonth(month.Year, month.Month)</td>
+                                    <td class="text-end">@Model.FormatNumber(month.AccommodationCount, "N0")</td>
+                                    <td class="text-end">@Model.FormatNumber(month.OccupiedDays, "N0")</td>
+                                    <td class="text-end">@Model.FormatRate(month.OccupancyRate)</td>
+                                </tr>
                         }
                     </tbody>
                 </table>
@@ -188,6 +208,7 @@
 
 <script type="application/json" id="mapData">@Html.Raw(Model.MapData)</script>
 <script type="application/json" id="pointData">@Html.Raw(Model.PointData)</script>
+<script type="application/json" id="monthData">@Html.Raw(Model.MonthData)</script>
 
 @section Scripts {
     <script src="~/lib/flatpickr/dist/flatpickr.min.js"></script>
@@ -255,12 +276,41 @@
         } else {
             showPage(1);
         }
+
+        // tabel als CSV downloaden, alle regels en niet alleen de zichtbare pagina
+        // puntkomma als scheidingsteken en komma als decimaalteken
+        function downloadCsv(tbodyId, firstColumn, fileName) {
+            const lines = [firstColumn + ';Accommodaties;Bezette nachten;Bezettingsgraad (%)'];
+            for (const row of document.querySelectorAll('#' + tbodyId + ' tr')) {
+                lines.push([row.dataset.name, row.dataset.count, row.dataset.nights, row.dataset.rate].join(';'));
+            }
+
+            // het teken aan het begin zorgt dat Excel letters als é en â goed toont
+            const file = new Blob(['\uFEFF' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
+            const link = document.createElement('a');
+            link.href = URL.createObjectURL(file);
+            link.download = fileName;
+            link.click();
+            URL.revokeObjectURL(link.href);
+        }
+
+        // de periode in de bestandsnaam, zodat een export later nog herleidbaar is
+        const csvPeriod = '@Model.Filter.FromDate.ToString("yyyy-MM-dd")_tm_@Model.Filter.ToDate.ToString("yyyy-MM-dd")';
+        document.getElementById('downloadRegionCsv').addEventListener('click', function () {
+            downloadCsv('regionRows', 'Gebied', 'bezetting_per_gebied_' + csvPeriod + '.csv');
+        });
+        document.getElementById('downloadMonthCsv').addEventListener('click', function () {
+            downloadCsv('monthRows', 'Maand', 'bezetting_per_maand_' + csvPeriod + '.csv');
+        });
     </script>
 
     <script src="~/lib/leaflet/dist/leaflet.js"></script>
     <script>
         // kaart van de inzichten: gebieden gekleurd op bezettingsgraad, het gekozen gebied met een dikke rand en de buren in grijs
         const mapData = JSON.parse(document.getElementById('mapData').textContent);
+        const months = JSON.parse(document.getElementById('monthData').textContent); // [sleutel, naam] per maand
+        let selectedMonth = null; // null = hele periode, anders de sleutel van de maand uit de slider
+        const periodLabel = '@Model.FormatDate(Model.Filter.FromDate) t/m @Model.FormatDate(Model.Filter.ToDate)'; // de periode uit de filters, links op de slider
         const mapElement = document.getElementById('map');
         const groupByLevel = parseInt(mapElement.dataset.groupBy); // 1 = woonplaats, 2 = gemeente, 3 = provincie
         const regionLevel = parseInt(mapElement.dataset.regionLevel);
@@ -434,7 +484,7 @@
 
                 if (overlaps) {
                     layer.unbindTooltip();
-                    layer.bindTooltip(layer.feature.properties.tooltip, { sticky: true });
+                    layer.bindTooltip(getAreaValues(layer.feature.properties).tooltip, { sticky: true });
                 }
                 else {
                     placed.push(box);
@@ -447,11 +497,13 @@
             mapElement.classList.toggle('hide-labels', !showLabels);
             areaLayer.eachLayer(function (layer) {
                 layer.unbindTooltip();
-                if (showLabels) {
-                    const properties = layer.feature.properties;
-                    layer.bindTooltip(properties.label, { permanent: true, direction: 'center', className: 'map-label' });
+                const values = getAreaValues(layer.feature.properties);
+                if (values === null) {
+                    layer.bindTooltip('Geen accommodaties in deze maand', { sticky: true });
+                } else if (showLabels) {
+                    layer.bindTooltip(values.label, { permanent: true, direction: 'center', className: 'map-label' });
                 } else {
-                    layer.bindTooltip(layer.feature.properties.tooltip, { sticky: true });
+                    layer.bindTooltip(values.tooltip, { sticky: true });
                 }
             });
             if (showLabels) {
@@ -531,6 +583,46 @@
                     .addTo(pointLayer);
             }
         }
+
+        // slider linksonder: hele periode of één maand. Alleen de kleuren en labels van de vlakken veranderen, de tabellen en bolletjes tonen de hele periode
+        if (months.length > 1) {
+            const monthControl = L.control({ position: 'bottomleft' });
+            monthControl.onAdd = function () {
+                const div = L.DomUtil.create('div', 'bg-white border rounded p-2 small');
+                L.DomEvent.disableClickPropagation(div); // slepen aan de slider verschuift de kaart niet
+
+                const title = document.createElement('div');
+                title.className = 'fw-semibold';
+                title.textContent = periodLabel;
+
+                const slider = document.createElement('input');
+                slider.type = 'range';
+                slider.className = 'form-range periode-slider';
+                slider.min = 0;
+                slider.max = months.length; // 0 = hele periode, daarna elke maand
+                slider.value = 0;
+                slider.style.width = '220px';
+
+                slider.addEventListener('input', function () {
+                    const index = parseInt(slider.value);
+                    if (index === 0) {
+                        selectedMonth = null;
+                        title.textContent = periodLabel;
+                    }
+                    else {
+                        selectedMonth = months[index - 1][0];
+                        title.textContent = months[index - 1][1];
+                    }
+                    areaLayer.setStyle(getStyle);
+                    updateLabels();
+                });
+
+                div.appendChild(title);
+                div.appendChild(slider);
+                return div;
+            };
+            monthControl.addTo(map);
+        }
         // keuze welke accommodaties zichtbaar zijn, standaard geen zodat de gebiedskleuren eerst te zien zijn
         // de gebruiker kiest zelf voor de bolletjes, en ziet ze dan op elk zoomniveau
         let pointMode = 'none';
@@ -562,5 +654,28 @@
         });
         map.on('moveend', updatePoints);
         updatePoints();
+
+        // cijfers van een vlak voor de hele periode of voor de maand uit de slider, null als het gebied die maand geen data heeft
+        function getAreaValues(properties) {
+            if (selectedMonth === null) {
+                return { rate: properties.rate, count: properties.count, label: properties.label, tooltip: properties.tooltip };
+            }
+            if (!properties.months || !properties.months[selectedMonth]) {
+                return null;
+            }
+            const m = properties.months[selectedMonth];
+            return { rate: m[0], count: m[1], label: m[2], tooltip: m[3] };
+        }
+
+        function getColor(properties) {
+            const values = getAreaValues(properties);
+            if (values === null) {
+                return '#e0e0e0'; // geen accommodaties in deze maand
+            }
+            if (values.count < minAccommodations) {
+                return '#bdbdbd';
+            }
+            return getRateColor(values.rate);
+        }
     </script>
 }

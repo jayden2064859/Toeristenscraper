@@ -85,3 +85,27 @@ body {
     font-weight: 600;
     font-variant-numeric: tabular-nums;
 }
+
+.periode-slider::-webkit-slider-thumb {
+    background-color: #3182BD;
+}
+
+    .periode-slider::-webkit-slider-thumb:active {
+        background-color: #235D8A;
+    }
+
+.periode-slider::-moz-range-thumb {
+    background-color: #3182BD;
+}
+
+    .periode-slider::-moz-range-thumb:active {
+        background-color: #235D8A;
+    }
+
+.periode-slider:focus::-webkit-slider-thumb {
+    box-shadow: 0 0 0 1px #fff, 0 0 0 0.25rem rgba(49, 130, 189, 0.25);
+}
+
+.periode-slider:focus::-moz-range-thumb {
+    box-shadow: 0 0 0 1px #fff, 0 0 0 0.25rem rgba(49, 130, 189, 0.25);
+}

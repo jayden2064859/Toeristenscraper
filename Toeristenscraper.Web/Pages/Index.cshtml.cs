@@ -48,7 +48,7 @@ namespace Toeristenscraper.Web.Pages
         public InsightMetadata? Metadata { get; set; }
         public string PointData { get; set; } = "[]"; // locaties van de accommodaties voor de kaart
         public string MapData { get; set; } = string.Empty; // GeoJSON voor de kaart
-
+        public string MonthData { get; set; } = "[]"; // maanden voor de slider
         public async Task OnGetAsync()
         {
             Platforms = await _dbService.GetPlatformsAsync();
@@ -127,6 +127,15 @@ namespace Toeristenscraper.Web.Pages
             Total = OccupancyCalculator.CalculateTotal(dayCounts);
             PerRegion = OccupancyCalculator.CalculatePerRegion(dayCounts, Filter.GroupByRegionLevel);
             PerMonth = OccupancyCalculator.CalculatePerMonth(dayCounts);
+
+            // maanden voor de slider op de kaart
+            List<string[]> months = new List<string[]>();
+            foreach (MonthOccupancyDTO month in PerMonth)
+            {
+                months.Add(new string[] { GetMonthKey(month.Year, month.Month), FormatMonth(month.Year, month.Month) });
+            }
+            MonthData = JsonSerializer.Serialize(months);
+
             Metadata = new InsightMetadata(Filter, dayCounts, ObservationOffsetDays);
             MapData = await BuildMapDataAsync(dayCounts);
             PointData = await BuildPointDataAsync(dayCounts);
@@ -214,13 +223,13 @@ namespace Toeristenscraper.Web.Pages
         }
 
         // één vlak op de kaart: de vorm uit PostGIS, met de gegevens die de kaart nodig heeft voor kleur, label, infovak en klik
-        private static object CreateFeature(Geometry geometry, string kind, string key, string label, string tooltip, decimal? rate, int count, string nights)
+        private static object CreateFeature(Geometry geometry, string kind, string key, string label, string tooltip, decimal? rate, int count, string nights, object? months)
         {
             var feature = new
             {
                 type = "Feature",
                 geometry = geometry,
-                properties = new { kind, key, label, tooltip, rate, count, nights }
+                properties = new { kind, key, label, tooltip, rate, count, nights, months }
             };
             return feature;
         }
@@ -302,10 +311,48 @@ namespace Toeristenscraper.Web.Pages
             return row.Province!;
         }
 
+        // sleutel van een maand, dezelfde in de slider en in de cijfers per vlak
+        private static string GetMonthKey(int year, int month)
+        {
+            return year + "-" + month.ToString("00");
+        }
+
+        // per gebied per maand: bezettingsgraad, aantal accommodaties, label en tooltip, voor de slider op de kaart
+        // per maand dezelfde berekening als de tabel 'Per gebied', alleen met de rijen van die maand
+        private Dictionary<string, Dictionary<string, object[]>> CalculatePerRegionPerMonth(List<AccommodationDayCountDTO> dayCounts)
+        {
+            Dictionary<string, Dictionary<string, object[]>> result = new Dictionary<string, Dictionary<string, object[]>>();
+            foreach (MonthOccupancyDTO month in PerMonth)
+            {
+                List<AccommodationDayCountDTO> monthRows = dayCounts.Where(r => r.Year == month.Year && r.Month == month.Month).ToList();
+                string monthKey = GetMonthKey(month.Year, month.Month);
+
+                foreach (RegionOccupancyDTO region in OccupancyCalculator.CalculatePerRegion(monthRows, Filter.GroupByRegionLevel))
+                {
+                    string key = region.RegionName;
+                    if (region.Municipality != null)
+                    {
+                        key = RegionKey.CreateRegionKey(region.RegionName, region.Municipality);
+                    }
+                    if (!result.ContainsKey(key))
+                    {
+                        result[key] = new Dictionary<string, object[]>();
+                    }
+
+                    string label = region.RegionName + " " + FormatRate(region.OccupancyRate);
+                    string tooltip = FormatRegion(region) + ": " + FormatRate(region.OccupancyRate) + " van " + region.AccommodationCount + " accommodaties";
+                    result[key][monthKey] = new object[] { region.OccupancyRate, region.AccommodationCount, label, tooltip };
+                }
+            }
+            return result;
+        }
+
         // GeoJSON voor de kaart: de gebieden uit 'Per gebied' gekleurd, en bij een gekozen gebied ook de rand daarvan en de buren in grijs
         private async Task<string> BuildMapDataAsync(List<AccommodationDayCountDTO> dayCounts)
         {
             List<object> features = new List<object>();
+
+            Dictionary<string, Dictionary<string, object[]>> perRegionPerMonth = CalculatePerRegionPerMonth(dayCounts);
 
             // per gebied van 'Opdelen per' de woonplaatsen waar listings van zijn. Alleen die woonplaatsen worden gekleurd,
             // zodat een deels gescrapete gemeente niet over de hele oppervlakte gekleurd wordt
@@ -358,7 +405,7 @@ namespace Toeristenscraper.Web.Pages
 
                 string tooltip = FormatRegion(region) + ": " + FormatRate(region.OccupancyRate) + " van " + region.AccommodationCount + " accommodaties";
                 string label = region.RegionName + " " + FormatRate(region.OccupancyRate); // kort label op het vlak zelf
-                features.Add(CreateFeature(geometry, "area", key, label, tooltip, region.OccupancyRate, region.AccommodationCount, FormatNumber(region.OccupiedDays, "N0")));
+                features.Add(CreateFeature(geometry, "area", key, label, tooltip, region.OccupancyRate, region.AccommodationCount, FormatNumber(region.OccupiedDays, "N0"), perRegionPerMonth.GetValueOrDefault(key)));
             }
 
             // 2. bij een gekozen gebied: de rand van dat gebied en de buren op hetzelfde niveau
@@ -370,7 +417,7 @@ namespace Toeristenscraper.Web.Pages
                 if (selectedGeometry != null)
                 {
                     string selectedName = RegionKey.GetFullRegionNameForUI(Filter.RegionName);
-                    features.Add(CreateFeature(selectedGeometry, "selected", Filter.RegionName, selectedName, selectedName, null, 0, ""));
+                    features.Add(CreateFeature(selectedGeometry, "selected", Filter.RegionName, selectedName, selectedName, null, 0, "", null));
                 }
 
                 List<string> neighbourKeys = await _boundaryService.GetNeighbourKeysAsync(Filter.RegionLevel, Filter.RegionName);
@@ -391,7 +438,7 @@ namespace Toeristenscraper.Web.Pages
                         kind = "neighbourNoData";
                         tooltip = neighbourName + ", geen data";
                     }
-                    features.Add(CreateFeature(neighbourGeometry, kind, neighbourKey, neighbourName, tooltip, null, 0, ""));
+                    features.Add(CreateFeature(neighbourGeometry, kind, neighbourKey, neighbourName, tooltip, null, 0, "", null));
                 }
             }
 
@@ -403,7 +450,7 @@ namespace Toeristenscraper.Web.Pages
             return JsonSerializer.Serialize(featureCollection, jsonOptions);
         }
 
-        // per accommodatie een korte rij: breedtegraad, lengtegraad, bezetting in procenten, bezette nachten, exact (1) of benaderd (0), // titel, url, platformnaam
+        // per accommodatie een korte rij: breedtegraad, lengtegraad, bezetting in procenten, bezette nachten, exact (1) of benaderd (0), titel, url, platformnaam
         private async Task<string> BuildPointDataAsync(List<AccommodationDayCountDTO> dayCounts)
         {
             Dictionary<string, AccommodationOccupancyDTO> occupancyPerAccommodation = OccupancyCalculator
