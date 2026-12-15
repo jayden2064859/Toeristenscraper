@@ -673,6 +673,11 @@
 
             link.addEventListener('click', function (e) {
                 e.preventDefault();
+                if (pointMode === 'exact') {
+                    exactPoints.remove();
+                    allPoints.addTo(map);
+                    pointMode = 'all'; // naar 'Alle', zodat het aantal resultaten gelijk is aan de badge, ook als er accommodaties met een benaderde locatie bij zitten
+                }
                 searchInput.value = number;
                 applySearch();
             });
