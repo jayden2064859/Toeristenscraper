@@ -137,3 +137,30 @@ body {
 .periode-slider:focus::-moz-range-thumb {
     box-shadow: 0 0 0 1px #fff, 0 0 0 0.25rem rgba(49, 130, 189, 0.25);
 }
+
+.leaflet-top.leaflet-right .leaflet-control-layers {
+    width: 190px;
+    box-sizing: border-box;
+}
+
+.point-search-control {
+    padding: 6px;
+}
+
+.point-search {
+    width: 100%;
+    flex-wrap: nowrap;
+}
+
+    .point-search .form-control,
+    .point-search .input-group-text,
+    .point-search .btn {
+        font-size: 0.75rem;
+        padding: 0.15rem 0.4rem;
+    }
+
+.search-nav-btn {
+    font-size: 0.75rem;
+    padding: 0.15rem 0.5rem;
+    line-height: 1;
+}

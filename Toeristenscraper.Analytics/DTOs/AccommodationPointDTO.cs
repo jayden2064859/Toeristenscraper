@@ -12,6 +12,10 @@ namespace Toeristenscraper.Analytics.DTOs
         public string SourceId { get; set; } = string.Empty;
         public string? URL { get; set; } = string.Empty;
         public string? Title { get; set; } = string.Empty;
+        public int? ReviewCount { get; set; }
+        public decimal? AverageReviewScore { get; set; }
+        public string? KVKNumber { get; set; }
+        public string? RegistrationNumber { get; set; }
         public DateOnly ScrapingDate { get; set; } // om per listing de laatste versie te kiezen
         public Point Coordinates { get; set; } = null!; // het punt zoals het in de database staat
 

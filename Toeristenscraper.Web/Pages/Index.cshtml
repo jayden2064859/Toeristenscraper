@@ -21,11 +21,10 @@
              data-region-level="@((int)Model.Filter.RegionLevel)" data-group-by="@((int)Model.Filter.GroupByRegionLevel)"></div>
     </div>
 
-    <!-- filters en kerncijfer -->
     <div class="col-xl-6 col-lg-6">
+        <!-- filters -->
         <form method="get" class="panel p-3 mb-3">
             <div class="row gx-3 gy-3">
-                <!-- wat -->
                 <div class="col-md-4">
                     <label class="form-label small text-muted mb-1">Platform</label>
                     <select class="form-select" asp-for="Filter.PlatformId" asp-items='new SelectList(Model.Platforms, "PlatformId", "PlatformName")'
@@ -38,14 +37,12 @@
                     <select class="form-select" asp-for="Filter.InsightType" asp-items="Html.GetEnumSelectList<InsightType>()"
                             onchange="changeInsightType(this.value);"></select>
                 </div>
-                <!-- peildatum, alleen zichtbaar bij vooruitboekingen, naast het soort inzicht waar hij bij hoort -->
                 <div class="col-md-4 @(Model.Filter.InsightType == InsightType.ForwardBookings ? "" : "invisible")" id="referenceDateColumn">
                     <label class="form-label small text-muted mb-1">Peildatum</label>
                     <input type="text" id="referenceDate" class="form-control" name="Filter.ReferenceDate"
                            value="@((Model.Filter.ReferenceDate ?? Model.LatestScrapingDate).ToString("yyyy-MM-dd"))" />
                 </div>
 
-                <!-- waar -->
                 <div class="col-md-4">
                     <label class="form-label small text-muted mb-1">Gebiedsniveau</label>
                     <select class="form-select" asp-for="Filter.RegionLevel" asp-items="Html.GetEnumSelectList<RegionLevel>()"
@@ -62,7 +59,6 @@
                     <select class="form-select" asp-for="Filter.GroupByRegionLevel" asp-items="Model.GroupByOptions"></select>
                 </div>
 
-                <!-- wanneer -->
                 <div class="col-md-8">
                     <label class="form-label small text-muted mb-1">Periode</label>
                     <div class="d-flex align-items-center gap-2">
@@ -76,6 +72,8 @@
                 </div>
             </div>
         </form>
+
+        <!-- kerncijfers -->
         <div class="panel p-3">
             <div class="d-flex justify-content-between align-items-start">
                 <div class="row flex-grow-1 align-items-end">
@@ -98,9 +96,8 @@
                     i
                 </button>
             </div>
-        <div class="text-muted small mt-2">gemiddeld @Model.FormatNumber(Model.Total.AverageObservedDays, "0.0") geobserveerde dagen per accommodatie</div>
-            
-            <!-- metadata, alleen zichtbaar na een klik op het knopje -->
+            <div class="text-muted small mt-2">gemiddeld @Model.FormatNumber(Model.Total.AverageObservedDays, "0.0") geobserveerde dagen per accommodatie</div>
+
             <div class="collapse" id="metadata">
                 <div class="small text-muted border-top mt-3 pt-2">
                     Gebaseerd op scrapedagen @Model.FormatDate(Model.Metadata!.FirstScrapingDate) t/m @Model.FormatDate(Model.Metadata.LastScrapingDate),
@@ -113,10 +110,11 @@
                 </div>
             </div>
         </div>
-        <!-- de tabellen met de exacte getallen -->
+
+        <!-- tabellen -->
         <div class="row g-3 mt-1">
             <div class="col-12 small">
-                    <div class="panel p-3">
+                <div class="panel p-3">
                     <div class="d-flex justify-content-between align-items-center mb-2">
                         <h2 class="h6 mb-0">Per gebied</h2>
                         <button type="button" id="downloadRegionCsv" class="btn btn-outline-secondary btn-sm rounded-circle d-inline-flex align-items-center justify-content-center p-0"
@@ -127,18 +125,18 @@
                             </svg>
                         </button>
                     </div>
-                <table class="table table-sm">
-                    <thead>
-                        <tr>
-                            <th>Gebied</th>
-                            <th class="text-end">Accommodaties</th>
-                            <th class="text-end">Bezette nachten</th>
-                            <th class="text-end">Bezettingsgraad</th>
-                        </tr>
-                    </thead>
-                    <tbody id="regionRows">
-                        @foreach (var region in Model.PerRegion)
-                        {
+                    <table class="table table-sm">
+                        <thead>
+                            <tr>
+                                <th>Gebied</th>
+                                <th class="text-end">Accommodaties</th>
+                                <th class="text-end">Bezette nachten</th>
+                                <th class="text-end">Bezettingsgraad</th>
+                            </tr>
+                        </thead>
+                        <tbody id="regionRows">
+                            @foreach (var region in Model.PerRegion)
+                            {
                                 <tr data-name="@Model.FormatRegion(region)" data-count="@region.AccommodationCount"
                                     data-nights="@region.OccupiedDays" data-rate="@Model.FormatNumber(region.OccupancyRate * 100, "0.0")">
                                     <td>@Model.FormatRegion(region)</td>
@@ -146,22 +144,22 @@
                                     <td class="text-end">@Model.FormatNumber(region.OccupiedDays, "N0")</td>
                                     <td class="text-end">@Model.FormatRate(region.OccupancyRate)</td>
                                 </tr>
-                        }
-                    </tbody>
-                    <tfoot>
-                        <tr class="fw-semibold">
-                            <td>Totaal</td>
-                            <td class="text-end">@Model.FormatNumber(Model.Total.AccommodationCount, "N0")</td>
-                            <td class="text-end">@Model.FormatNumber(Model.Total.OccupiedDays, "N0")</td>
-                            <td class="text-end">@Model.FormatRate(Model.Total.OccupancyRate)</td>
-                        </tr>
-                    </tfoot>
-                </table>
-                <div id="regionPager" class="d-flex justify-content-between align-items-center">
-                    <button type="button" id="regionPrev" class="btn btn-outline-secondary btn-sm">&lsaquo; Vorige</button>
-                    <span id="regionPageText" class="small text-muted"></span>
-                    <button type="button" id="regionNext" class="btn btn-outline-secondary btn-sm">Volgende &rsaquo;</button>
-                </div>
+                            }
+                        </tbody>
+                        <tfoot>
+                            <tr class="fw-semibold">
+                                <td>Totaal</td>
+                                <td class="text-end">@Model.FormatNumber(Model.Total.AccommodationCount, "N0")</td>
+                                <td class="text-end">@Model.FormatNumber(Model.Total.OccupiedDays, "N0")</td>
+                                <td class="text-end">@Model.FormatRate(Model.Total.OccupancyRate)</td>
+                            </tr>
+                        </tfoot>
+                    </table>
+                    <div id="regionPager" class="d-flex justify-content-between align-items-center">
+                        <button type="button" id="regionPrev" class="btn btn-outline-secondary btn-sm">&lsaquo; Vorige</button>
+                        <span id="regionPageText" class="small text-muted"></span>
+                        <button type="button" id="regionNext" class="btn btn-outline-secondary btn-sm">Volgende &rsaquo;</button>
+                    </div>
                 </div>
             </div>
 
@@ -177,15 +175,15 @@
                             </svg>
                         </button>
                     </div>
-                <table class="table table-sm">
-                    <thead>
-                        <tr>
-                            <th>Maand</th>
-                            <th class="text-end">Accommodaties</th>
-                            <th class="text-end">Bezette nachten</th>
-                            <th class="text-end">Bezettingsgraad</th>
-                        </tr>
-                    </thead>
+                    <table class="table table-sm">
+                        <thead>
+                            <tr>
+                                <th>Maand</th>
+                                <th class="text-end">Accommodaties</th>
+                                <th class="text-end">Bezette nachten</th>
+                                <th class="text-end">Bezettingsgraad</th>
+                            </tr>
+                        </thead>
                         <tbody id="monthRows">
                             @foreach (var month in Model.PerMonth)
                             {
@@ -196,10 +194,10 @@
                                     <td class="text-end">@Model.FormatNumber(month.OccupiedDays, "N0")</td>
                                     <td class="text-end">@Model.FormatRate(month.OccupancyRate)</td>
                                 </tr>
-                        }
-                    </tbody>
-                </table>
-            </div>
+                            }
+                        </tbody>
+                    </table>
+                </div>
             </div>
         </div>
     </div>
@@ -214,6 +212,7 @@
     <script src="~/lib/flatpickr/dist/flatpickr.min.js"></script>
     <script src="~/lib/flatpickr/dist/l10n/nl.js"></script>
     <script>
+        // filters
         const dateOptions = { locale: 'nl', dateFormat: 'Y-m-d', altInput: true, altFormat: 'j F Y' };
 
         const toPicker = flatpickr('#toDate', Object.assign({}, dateOptions, {
@@ -226,7 +225,13 @@
             onChange: function (dates) { toPicker.set('minDate', dates[0]); }
         }));
 
-        // nieuwe grenzen voor de periode, de oude datums worden eerst leeggemaakt
+        // een andere peildatum vult alleen de periode opnieuw in, er wordt pas gerekend na Bereken
+        const referencePicker = flatpickr('#referenceDate', Object.assign({}, dateOptions, {
+            minDate: '@Model.FirstScrapingDate.ToString("yyyy-MM-dd")', maxDate: '@Model.LatestScrapingDate.ToString("yyyy-MM-dd")',
+            onChange: function (dates) { setForwardBookingLimits(dates[0]); }
+        }));
+
+        // nieuwe grenzen voor beide datumkiezers, de oude datums worden eerst leeggemaakt
         function setPeriodLimits(minDate, maxDate) {
             fromPicker.clear();
             toPicker.clear();
@@ -248,24 +253,15 @@
             toPicker.setDate(defaultToDate);
         }
 
-        // peildatum kiezen rekent nog niet, pas na Bereken
-        const referencePicker = flatpickr('#referenceDate', Object.assign({}, dateOptions, {
-            minDate: '@Model.FirstScrapingDate.ToString("yyyy-MM-dd")', maxDate: '@Model.LatestScrapingDate.ToString("yyyy-MM-dd")',
-            onChange: function (dates) { setForwardBookingLimits(dates[0]); }
-        }));
-
-        // ander soort inzicht: peildatum tonen of verbergen en de standaardperiode invullen
-        // 2 = vooruitboekingen, 1 = gerealiseerde bezetting (de waarden van InsightType)
+        // ander soort inzicht (1 = gerealiseerd, 2 = vooruitboekingen): peildatum tonen of verbergen en de standaardperiode invullen, gelijk aan de server
         function changeInsightType(value) {
             const forwardBookings = value === '2';
             document.getElementById('referenceDateColumn').classList.toggle('invisible', !forwardBookings);
 
-            if (forwardBookings) 
-            {
+            if (forwardBookings) {
                 setForwardBookingLimits(referencePicker.selectedDates[0]);
-            } 
+            }
             else {
-                // gerealiseerde bezetting: dezelfde grenzen en standaardperiode als de server, de laatste 30 dagen maar nooit vóór de eerste nacht met een observatie
                 const realisedMinDate = new Date('@Model.RealisedMinDate.ToString("yyyy-MM-dd")');
                 const defaultFromDate = new Date('@Model.LatestScrapingDate.AddDays(-30).ToString("yyyy-MM-dd")');
                 setPeriodLimits(realisedMinDate, '@Model.LatestScrapingDate.ToString("yyyy-MM-dd")');
@@ -273,50 +269,39 @@
                 toPicker.setDate('@Model.LatestScrapingDate.ToString("yyyy-MM-dd")');
             }
         }
-        // tijdens het laden laten zien dat er gerekend wordt
+
+        // tijdens het laden laten zien dat er gerekend wordt, en de knop herstellen als de pagina terugkomt via de terugknop
         const calculateButton = document.getElementById('calculateButton');
         window.addEventListener('beforeunload', function () {
             calculateButton.disabled = true;
             calculateButton.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>Berekenen…';
         });
-
         window.addEventListener('pageshow', function () {
             calculateButton.disabled = false;
             calculateButton.innerHTML = 'Bereken';
         });
     </script>
     <script>
-        // toont de regels per gebied in pagina's van 10
+        // tabellen
         const pageSize = 10;
         const rows = document.querySelectorAll('#regionRows tr');
         const pageCount = Math.ceil(rows.length / pageSize);
         let currentPage = 1;
 
+        // toont één pagina van de tabel 'Per gebied'
         function showPage(page) {
             currentPage = page;
             for (let i = 0; i < rows.length; i++) {
                 const onPage = i >= (page - 1) * pageSize && i < page * pageSize;
                 rows[i].style.display = onPage ? '' : 'none';
             }
-            document.getElementById('regionPageText').textContent =
-                'Pagina ' + page + ' van ' + pageCount + ' (' + rows.length + ' regels)';
+            document.getElementById('regionPageText').textContent = 'Pagina ' + page + ' van ' + pageCount + ' (' + rows.length + ' regels)';
             document.getElementById('regionPrev').disabled = page === 1;
             document.getElementById('regionNext').disabled = page === pageCount;
         }
 
-        document.getElementById('regionPrev').addEventListener('click', function () { showPage(currentPage - 1); });
-        document.getElementById('regionNext').addEventListener('click', function () { showPage(currentPage + 1); });
-
-        if (pageCount <= 1) {
-            document.getElementById('regionPager').classList.add('d-none'); // 10 regels of minder: geen knoppen
-        } else {
-            showPage(1);
-        }
-
-        // tabel als CSV downloaden, alle regels en niet alleen de zichtbare pagina
-        // puntkomma als scheidingsteken en komma als decimaalteken
+        // tabel als CSV downloaden (alle regels, niet alleen de zichtbare pagina), met de filters als kolommen op elke rij
         function downloadCsv(tbodyId, firstColumn, fileName) {
-            // de filters waarmee berekend is staan op elke rij, zodat meerdere exports samen te voegen zijn
             const context = JSON.parse(document.getElementById('csvContext').textContent);
             const contextNames = context.map(function (c) { return c[0]; });
             const contextValues = context.map(function (c) { return c[1]; });
@@ -335,7 +320,14 @@
             URL.revokeObjectURL(link.href);
         }
 
-        // de periode in de bestandsnaam, zodat een export later nog herleidbaar is
+        document.getElementById('regionPrev').addEventListener('click', function () { showPage(currentPage - 1); });
+        document.getElementById('regionNext').addEventListener('click', function () { showPage(currentPage + 1); });
+        if (pageCount <= 1) {
+            document.getElementById('regionPager').classList.add('d-none');
+        } else {
+            showPage(1);
+        }
+
         const csvPeriod = '@Model.Filter.FromDate.ToString("yyyy-MM-dd")_tm_@Model.Filter.ToDate.ToString("yyyy-MM-dd")';
         document.getElementById('downloadRegionCsv').addEventListener('click', function () {
             downloadCsv('regionRows', '@(Model.GroupByOptions.FirstOrDefault(o => o.Value == ((int)Model.Filter.GroupByRegionLevel).ToString())?.Text)', 'bezetting_per_gebied_' + csvPeriod + '.csv');
@@ -347,27 +339,38 @@
 
     <script src="~/lib/leaflet/dist/leaflet.js"></script>
     <script>
-        // kaart van de inzichten: gebieden gekleurd op bezettingsgraad, het gekozen gebied met een dikke rand en de buren in grijs
+        // kaart: data en instellingen
         const mapData = JSON.parse(document.getElementById('mapData').textContent);
         const months = JSON.parse(document.getElementById('monthData').textContent); // [sleutel, naam] per maand
-        let selectedMonth = null; // null = hele periode, anders de sleutel van de maand uit de slider
-        const periodLabel = '@Model.FormatDate(Model.Filter.FromDate) t/m @Model.FormatDate(Model.Filter.ToDate)'; // de periode uit de filters, links op de slider
+        const points = JSON.parse(document.getElementById('pointData').textContent); // [breedte, lengte, bezetting %, bezette nachten, exact, titel, url, platform, aantal reviews, reviewscore, KvK-nummer, registratienummer, aantal accommodaties met dit KvK-nummer]
+        const periodLabel = '@Model.FormatDate(Model.Filter.FromDate) t/m @Model.FormatDate(Model.Filter.ToDate)';
         const mapElement = document.getElementById('map');
         const groupByLevel = parseInt(mapElement.dataset.groupBy); // 1 = woonplaats, 2 = gemeente, 3 = provincie
         const regionLevel = parseInt(mapElement.dataset.regionLevel);
-        let areaFillOpacity = 0.8; 
         const minAccommodations = 10; // minder accommodaties geeft geen betrouwbaar percentage, dat vlak wordt grijs
-        const labelZoom = 9; // gebiedslabels pas tonen vanaf dit zoomniveau
+        const labelZoom = 9;
         const netherlands = L.latLngBounds([50.70, 3.30], [53.60, 7.25]);
-        const map = L.map('map', { maxBounds: netherlands.pad(0.15), maxBoundsViscosity: 1.0, zoomSnap: 0.5, preferCanvas: true });
+
+        let selectedMonth = null; // null = hele periode, anders de sleutel van de maand uit de slider
+        let areaFillOpacity = 0.8;
+        let pointMode = 'none'; // 'none', 'exact' of 'all'
+        let searchText = '';
+        let searchResults = [];
+        let searchIndex = -1; // -1 = nog geen resultaat getoond
+
+        // tolerance: 6 pixels rond een bolletje telt nog als raak, kleine bolletjes zijn zo makkelijker aan te klikken
+        const map = L.map('map', { maxBounds: netherlands.pad(0.15), maxBoundsViscosity: 1.0, zoomSnap: 0.5, preferCanvas: true, renderer: L.canvas({ tolerance: 6 }) });
         map.setMinZoom(map.getBoundsZoom(netherlands));
         map.on('resize', function () { map.setMinZoom(map.getBoundsZoom(netherlands)); });
 
-        // achtergrondkaart van PDOK 
         L.tileLayer('https://service.pdok.nl/brt/achtergrondkaart/wmts/v2_0/grijs/EPSG:3857/{z}/{x}/{y}.png', {
             maxZoom: 19,
             attribution: 'Kaartgegevens &copy; Kadaster'
         }).addTo(map);
+
+        let currentRadius = getPointRadius();
+
+        // kaart: kleuren en stijl van de vlakken
 
         // kleur per klasse van 20 procentpunt, van licht (laag) naar donker (hoog)
         function getRateColor(rate) {
@@ -390,10 +393,11 @@
             return { rate: m[0], count: m[1], label: m[2], tooltip: m[3] };
         }
 
+        // vulkleur van een vlak, grijs bij geen of te weinig accommodaties
         function getColor(properties) {
             const values = getAreaValues(properties);
             if (values === null) {
-                return '#e0e0e0'; // geen accommodaties in deze maand
+                return '#e0e0e0';
             }
             if (values.count < minAccommodations) {
                 return '#bdbdbd';
@@ -401,6 +405,7 @@
             return getRateColor(values.rate);
         }
 
+        // stijl per soort vlak: gekozen gebied, buur (met of zonder data) of gekleurd gebied
         function getStyle(feature) {
             const kind = feature.properties.kind;
             if (kind === 'selected') {
@@ -415,8 +420,149 @@
             return { color: '#ffffff', weight: 1, fillColor: getColor(feature.properties), fillOpacity: areaFillOpacity };
         }
 
-        // gekozen gebied linksboven naast het zoomen, met een kruisje dat het gebiedsfilter wist
-        // een stap terug kan met de terugknop van de browser
+        // kaart: vlakken en klikken
+
+        // gebiedsfilters uit de URL halen en terug naar het beginoverzicht, de andere filters blijven staan
+        function clearRegion() {
+            const params = new URLSearchParams(window.location.search);
+            params.delete('Filter.RegionLevel');
+            params.delete('Filter.RegionName');
+            params.delete('Filter.GroupByRegionLevel');
+            window.location.search = params.toString();
+        }
+
+        // ander gebied openen met dezelfde filters, alleen het gebied verandert
+        function openRegion(regionLevel, regionName, groupBy) {
+            const params = new URLSearchParams(window.location.search);
+            params.set('Filter.RegionLevel', regionLevel);
+            params.set('Filter.RegionName', regionName);
+            params.set('Filter.GroupByRegionLevel', groupBy);
+            window.location.search = params.toString();
+        }
+
+        // tooltip, aanwijzen en klikken per vlak
+        function onEachFeature(feature, layer) {
+            const properties = feature.properties;
+
+            if (properties.kind === 'neighbour' || properties.kind === 'neighbourNoData') {
+                layer.bindTooltip(properties.tooltip, { sticky: true });
+            }
+
+            // gekleurde vlakken lichten op via de vulling: een zwarte rand zou de kieren tussen samengevoegde woonplaatsen als streepjes laten zien
+            layer.on('mouseover', function () {
+                if (properties.kind === 'area') {
+                    layer.setStyle({ fillOpacity: Math.min(areaFillOpacity + 0.2, 1) });
+                } else if (properties.kind !== 'selected') {
+                    layer.setStyle({ weight: 3, color: '#333333' });
+                }
+            });
+            layer.on('mouseout', function () {
+                layer.setStyle(getStyle(feature));
+            });
+
+            if (properties.kind === 'area') {
+                const lowerLevel = Math.max(1, groupByLevel - 1);
+                layer.on('click', function () { openRegion(groupByLevel, properties.key, lowerLevel); });
+            }
+            if (properties.kind === 'neighbour') {
+                layer.on('click', function () { openRegion(regionLevel, properties.key, groupByLevel); });
+            }
+        }
+
+        // laag met de vlakken van de opgegeven soorten
+        function createLayer(kinds) {
+            return L.geoJSON(mapData, {
+                filter: function (feature) { return kinds.includes(feature.properties.kind); },
+                style: getStyle,
+                onEachFeature: onEachFeature
+            }).addTo(map);
+        }
+
+        // volgorde van de lagen: buren, grijze onderlaag van het gekozen gebied, gekleurde vlakken, en de dikke rand bovenop
+        createLayer(['neighbour', 'neighbourNoData']);
+        L.geoJSON(mapData, {
+            filter: function (feature) { return feature.properties.kind === 'selected'; },
+            style: { stroke: false, fillColor: '#e0e0e0', fillOpacity: 0.6 },
+            interactive: false
+        }).addTo(map);
+        const areaLayer = createLayer(['area']);
+        const selectedLayer = createLayer(['selected']);
+
+        if (selectedLayer.getLayers().length > 0) {
+            map.fitBounds(selectedLayer.getBounds(), { padding: [20, 20] });
+        } else if (areaLayer.getLayers().length > 0) {
+            map.fitBounds(areaLayer.getBounds(), { padding: [20, 20] });
+        } else {
+            map.fitBounds(netherlands);
+        }
+
+        // kaart: labels
+        // overlappende labels worden een tooltip bij aanwijzen, het gebied met de meeste accommodaties krijgt voorrang
+        // eerst alles meten en daarna pas wijzigen, meten na een wijziging dwingt de browser de pagina steeds opnieuw op te bouwen
+        function hideOverlappingLabels() {
+            const layers = [];
+            areaLayer.eachLayer(function (layer) {
+                if (layer.getTooltip() && layer.getTooltip().getElement()) {
+                    layers.push(layer);
+                }
+            });
+            layers.sort(function (a, b) { return b.feature.properties.count - a.feature.properties.count; });
+
+            const boxes = [];
+            for (const layer of layers) {
+                boxes.push(layer.getTooltip().getElement().getBoundingClientRect());
+            }
+
+            const margin = 4;
+            const placed = [];
+            const overlapping = [];
+            for (let i = 0; i < layers.length; i++) {
+                const box = boxes[i];
+                let overlaps = false;
+                for (const other of placed) {
+                    if (box.left - margin < other.right && box.right + margin > other.left &&
+                        box.top - margin < other.bottom && box.bottom + margin > other.top) {
+                        overlaps = true;
+                        break;
+                    }
+                }
+                if (overlaps) {
+                    overlapping.push(layers[i]);
+                } else {
+                    placed.push(box);
+                }
+            }
+
+            for (const layer of overlapping) {
+                layer.unbindTooltip();
+                layer.bindTooltip(getAreaValues(layer.feature.properties).tooltip, { sticky: true });
+            }
+        }
+
+        // vaste labels vanaf labelZoom (op het grootste stuk van het vlak), daaronder een tooltip bij aanwijzen
+        function updateLabels() {
+            const showLabels = map.getZoom() >= labelZoom;
+            mapElement.classList.toggle('hide-labels', !showLabels);
+            areaLayer.eachLayer(function (layer) {
+                layer.unbindTooltip();
+                const values = getAreaValues(layer.feature.properties);
+                if (values === null) {
+                    layer.bindTooltip('Geen accommodaties in deze maand', { sticky: true });
+                } else if (showLabels) {
+                    layer.bindTooltip(values.label, { permanent: true, direction: 'center', className: 'map-label' });
+                    layer.openTooltip(layer.feature.properties.labelPoint);
+                } else {
+                    layer.bindTooltip(values.tooltip, { sticky: true });
+                }
+            });
+            if (showLabels) {
+                hideOverlappingLabels();
+            }
+        }
+
+        // kaart: vakken (gebiedslabel, legenda, slider)
+
+        // gekozen gebied linksboven, met een kruisje dat het gebiedsfilter wist
         const selectedFeature = mapData.features.find(function (f) { return f.properties.kind === 'selected'; });
         if (selectedFeature) {
             const regionChip = L.control({ position: 'topleft' });
@@ -441,85 +587,6 @@
             regionChip.addTo(map);
         }
 
-        // gebiedsfilters wissen en terug naar het beginoverzicht, de andere filters blijven staan
-        function clearRegion() {
-            const params = new URLSearchParams(window.location.search);
-            params.delete('Filter.RegionLevel');
-            params.delete('Filter.RegionName');
-            params.delete('Filter.GroupByRegionLevel');
-            window.location.search = params.toString();
-        }
-
-        // klikken: dezelfde filters in de URL, alleen het gebied verandert. Periode, platform en peildatum blijven staan
-        function openRegion(regionLevel, regionName, groupBy) {
-            const params = new URLSearchParams(window.location.search);
-            params.set('Filter.RegionLevel', regionLevel);
-            params.set('Filter.RegionName', regionName);
-            params.set('Filter.GroupByRegionLevel', groupBy);
-            window.location.search = params.toString();
-        }
-
-        function onEachFeature(feature, layer) {
-            const properties = feature.properties;
-
-            // buren van een gebeied hebben geen label: hun naam verschijnt bij aanwijzen
-            if (properties.kind === 'neighbour' || properties.kind === 'neighbourNoData') {
-                layer.bindTooltip(properties.tooltip, { sticky: true });
-            }
-
-            // aanwijzen: het vlak licht op
-            layer.on('mouseover', function () {
-                if (properties.kind === 'area') {
-                    layer.setStyle({ fillOpacity: Math.min(areaFillOpacity + 0.2, 1) });
-                } else if (properties.kind !== 'selected') {
-                    layer.setStyle({ weight: 3, color: '#333333' });
-                }
-            });
-            layer.on('mouseout', function () {
-                layer.setStyle(getStyle(feature));
-            });
-
-            if (properties.kind === 'area') {
-                // inzoomen: het aangeklikte gebied wordt het gekozen gebied, opgedeeld in het niveau eronder (woonplaats blijft woonplaats)
-                const lowerLevel = Math.max(1, groupByLevel - 1);
-                layer.on('click', function () { openRegion(groupByLevel, properties.key, lowerLevel); });
-            }
-
-            if (properties.kind === 'neighbour') {
-                // een buur ligt op hetzelfde niveau als het gekozen gebied, de opdeling blijft gelijk
-                layer.on('click', function () { openRegion(regionLevel, properties.key, groupByLevel); });
-            }
-        }
-
-        // drie lagen, zodat de dikke rand van het gekozen gebied altijd bovenop ligt
-        function createLayer(kinds) {
-            return L.geoJSON(mapData, {
-                filter: function (feature) { return kinds.includes(feature.properties.kind); },
-                style: getStyle,
-                onEachFeature: onEachFeature
-            }).addTo(map);
-        }
-        createLayer(['neighbour', 'neighbourNoData']);
-        
-        // het gekozen gebied lichtgrijs onder de gekleurde vlakken, zodat woonplaatsen zonder accommodaties grijs blijven
-        L.geoJSON(mapData, {
-            filter: function (feature) { return feature.properties.kind === 'selected'; },
-            style: { stroke: false, fillColor: '#e0e0e0', fillOpacity: 0.6 },
-            interactive: false
-        }).addTo(map);
-
-        const areaLayer = createLayer(['area']);
-        const selectedLayer = createLayer(['selected']);
-
-        // inzoomen op het gekozen gebied, anders op alle gebieden met data, anders heel Nederland
-        if (selectedLayer.getLayers().length > 0) {
-            map.fitBounds(selectedLayer.getBounds(), { padding: [20, 20] });
-        } else if (areaLayer.getLayers().length > 0) {
-            map.fitBounds(areaLayer.getBounds(), { padding: [20, 20] });
-        } else {
-            map.fitBounds(netherlands);
-        }
-
         // legenda rechtsonder
         const legend = L.control({ position: 'bottomright' });
         legend.onAdd = function () {
@@ -537,169 +604,13 @@
             return div;
         };
         legend.addTo(map);
-        
-        // labels die elkaar overlappen overslaan, het gebied met de meeste accommodaties krijgt voorrang
-        // eerst alle labels meten en daarna pas wijzigen: meten na een wijziging dwingt de browser de pagina steeds opnieuw op te bouwen
-        function hideOverlappingLabels() {
-            const layers = [];
-            areaLayer.eachLayer(function (layer) {
-                if (layer.getTooltip() && layer.getTooltip().getElement()) {
-                    layers.push(layer);
-                }
-            });
-            layers.sort(function (a, b) { return b.feature.properties.count - a.feature.properties.count; });
 
-            // 1. alle vakjes in één keer meten
-            const boxes = [];
-            for (const layer of layers) {
-                boxes.push(layer.getTooltip().getElement().getBoundingClientRect());
-            }
-
-            // 2. bepalen welke labels overlappen, nog zonder iets te wijzigen
-            const margin = 4;
-            const placed = [];
-            const overlapping = [];
-            for (let i = 0; i < layers.length; i++) {
-                const box = boxes[i];
-                let overlaps = false;
-                for (const other of placed) {
-                    if (box.left - margin < other.right && box.right + margin > other.left &&
-                        box.top - margin < other.bottom && box.bottom + margin > other.top) {
-                        overlaps = true;
-                        break;
-                    }
-                }
-                if (overlaps) {
-                    overlapping.push(layers[i]);
-                } else {
-                    placed.push(box);
-                }
-            }
-
-            // 3. pas nu de overlappende labels vervangen door een tooltip bij aanwijzen
-            for (const layer of overlapping) {
-                layer.unbindTooltip();
-                layer.bindTooltip(getAreaValues(layer.feature.properties).tooltip, { sticky: true });
-            }
-        }
-
-        function updateLabels() {
-            const showLabels = map.getZoom() >= labelZoom;
-            mapElement.classList.toggle('hide-labels', !showLabels);
-            areaLayer.eachLayer(function (layer) {
-                layer.unbindTooltip();
-                const values = getAreaValues(layer.feature.properties);
-                if (values === null) {
-                    layer.bindTooltip('Geen accommodaties in deze maand', { sticky: true });
-                } else if (showLabels) {
-                    layer.bindTooltip(values.label, { permanent: true, direction: 'center', className: 'map-label' });
-                    layer.openTooltip(layer.feature.properties.labelPoint); // op het grootste stuk van het vlak
-                
-                } else {
-                    layer.bindTooltip(values.tooltip, { sticky: true });
-                }
-            });
-            if (showLabels) {
-                hideOverlappingLabels();
-            }
-        }
-        map.on('zoomend', updateLabels);
-        updateLabels();
-
-        // accommodaties als bolletjes: alles wordt één keer geladen, en pas getekend als de gebruiker ze aanzet
-        const points = JSON.parse(document.getElementById('pointData').textContent); // [breedte, lengte, bezetting %, bezette nachten, exact, titel, url, platform]
-        const pointLayer = L.layerGroup().addTo(map);
-
-        // inhoud van de popup bij een klik op een bolletje
-        // titel en url komen van de platforms, daarom via textContent en niet als html, zodat er geen code van buitenaf in de pagina komt
-        function createPopup(p) {
-            const content = document.createElement('div');
-
-            const title = document.createElement('strong');
-            title.textContent = p[5] || 'Zonder titel';
-            content.appendChild(title);
-
-            const platform = document.createElement('div');
-            platform.className = 'text-muted small';
-            platform.textContent = p[7];
-            content.appendChild(platform);
-
-            const info = document.createElement('div');
-            info.textContent = p[2] + '% bezet, ' + p[3].toLocaleString('nl-NL') + ' bezette nachten' + (p[4] === 1 ? '' : ', locatie benaderd');
-            content.appendChild(info);
-
-            if (p[6].startsWith('https://')) {
-                const link = document.createElement('a');
-                link.href = p[6];
-                link.target = '_blank'; // nieuw tabblad, zodat de kaart blijft staan
-                link.rel = 'noopener noreferrer';
-                link.textContent = 'Ga naar listing';
-                content.appendChild(link);
-            }
-            return content;
-        }
-
-        // grootte van de bolletjes per zoomniveau, kleiner als je verder uitgezoomd bent
-        function getPointRadius() {
-            if (map.getZoom() < 9) {
-                return 1.5;
-            }
-            if (map.getZoom() < 12) {
-                return 2.5;
-            }
-            return 4;
-        }
-
-        // bolletjes één keer aanmaken bij een andere keuze rechtsboven, niet bij elke verschuiving of zoom
-        function buildPoints() {
-            pointLayer.clearLayers();
-            const showPoints = pointMode !== 'none';
-
-            // vlakken lichter als de bolletjes zichtbaar zijn, alleen opnieuw stylen als het echt verandert
-            const newFillOpacity = showPoints ? 0.25 : 0.8;
-            if (newFillOpacity !== areaFillOpacity) {
-                areaFillOpacity = newFillOpacity;
-                areaLayer.setStyle(getStyle);
-            }
-            if (!showPoints) {
-                return;
-            }
-
-            // laag even van de kaart, zodat de kaart niet bij elk toegevoegd bolletje opnieuw tekent
-            pointLayer.remove();
-            const radius = getPointRadius();
-            for (const p of points) {
-                if (pointMode === 'exact' && p[4] !== 1) { // benaderde locatie overslaan
-                    continue;
-                }
-                L.circleMarker([p[0], p[1]], {
-                    radius: radius, weight: 0.5, color: '#333333',
-                    fillColor: getRateColor(p[2] / 100), fillOpacity: 0.9
-                })
-                    .bindTooltip(function () { return p[2] + '% bezet, ' + p[3].toLocaleString('nl-NL') + ' bezette nachten'; })
-                    .bindPopup(function () { return createPopup(p); }, { autoPan: false })
-                    .addTo(pointLayer);
-            }
-            pointLayer.addTo(map);
-        }
-
-        // bij zoomen alleen de grootte aanpassen, en alleen als die echt verandert
-        let currentRadius = getPointRadius();
-        map.on('zoomend', function () {
-            const radius = getPointRadius();
-            if (radius === currentRadius) {
-                return;
-            }
-            currentRadius = radius;
-            pointLayer.eachLayer(function (marker) { marker.setRadius(radius); });
-        });
-
-        // slider linksonder: hele periode of één maand. Alleen de kleuren en labels van de vlakken veranderen, de tabellen en bolletjes tonen de hele periode
+        // slider linksonder: hele periode of één maand, alleen de kleuren en labels van de vlakken veranderen mee
         if (months.length > 1) {
             const monthControl = L.control({ position: 'bottomleft' });
             monthControl.onAdd = function () {
                 const div = L.DomUtil.create('div', 'bg-white border rounded p-2 small');
-                L.DomEvent.disableClickPropagation(div); // slepen aan de slider verschuift de kaart niet
+                L.DomEvent.disableClickPropagation(div);
 
                 const title = document.createElement('div');
                 title.className = 'fw-semibold';
@@ -733,10 +644,175 @@
             };
             monthControl.addTo(map);
         }
-        // keuze welke accommodaties zichtbaar zijn, standaard geen zodat de gebiedskleuren eerst te zien zijn
-        // de gebruiker kiest zelf voor de bolletjes, en ziet ze dan op elk zoomniveau
-        let pointMode = 'none';
-        const noPoints = L.layerGroup().addTo(map); // standaard geen accommodaties
+
+        // accommodaties: popup
+        // aantal bezette nachten als tekst, met 'nacht' bij precies 1
+        function formatNights(nights) {
+            let nightText = 'bezette nachten';
+            if (nights === 1) {
+                nightText = 'bezette nacht';
+            }
+            return nights.toLocaleString('nl-NL') + ' ' + nightText;
+        }
+
+        // nummer als link in de popup, met het aantal accommodaties als badge. Een klik zet het nummer in het zoekveld
+        function addNumberLink(content, label, number, count) {
+            if (!number) {
+                return;
+            }
+            const link = document.createElement('a');
+            link.href = '#';
+            link.className = 'd-block small mt-1';
+            link.textContent = label + ' ' + number;
+            link.title = 'Toon alle ' + count + (count === 1 ? ' accommodatie' : ' accommodaties') + ' met dit nummer';
+
+            const countText = document.createElement('span');
+            countText.className = 'badge rounded-pill text-bg-light border ms-1';
+            countText.textContent = count;
+            link.appendChild(countText);
+
+            link.addEventListener('click', function (e) {
+                e.preventDefault();
+                searchInput.value = number;
+                applySearch();
+            });
+            content.appendChild(link);
+        }
+
+        // inhoud van de popup bij een klik op een bolletje
+        // titel en url komen van de platforms, daarom via textContent en niet als html, zodat er geen code van buitenaf in de pagina komt
+        function createPopup(p) {
+            const content = document.createElement('div');
+
+            const title = document.createElement('strong');
+            title.textContent = p[5] || 'Zonder titel';
+            content.appendChild(title);
+
+            const platform = document.createElement('div');
+            platform.className = 'text-muted small';
+            platform.textContent = p[7];
+            content.appendChild(platform);
+
+            const info = document.createElement('div');
+            if (p[2] === null) {
+                info.className = 'text-muted small';
+                info.textContent = 'Buiten de huidige selectie, geen bezetting berekend';
+            } else {
+                info.textContent = p[2] + '% bezet · ' + formatNights(p[3]) + (p[4] === 1 ? '' : ' · locatie benaderd');
+            }
+            content.appendChild(info);
+
+            // reviewscore met de schaal van het platform: Airbnb 1 tot 5, Booking.com 1 tot 10
+            if (p[9] !== null || p[8] > 0) {
+                const reviews = document.createElement('div');
+                const scale = p[7] === 'Airbnb' ? 5 : 10;
+                let text = 'Reviewscore ' + (p[9] !== null ? p[9].toLocaleString('nl-NL') + '/' + scale : 'onbekend');
+                if (p[8] !== null) {
+                    text += ' (' + p[8].toLocaleString('nl-NL') + (p[8] === 1 ? ' review' : ' reviews') + ')';
+                }
+                reviews.textContent = text;
+                content.appendChild(reviews);
+            }
+
+            // KvK-nummer geteld in heel Nederland, registratienummer binnen de selectie omdat het bij één locatie hoort
+            addNumberLink(content, 'KvK', p[10], p[12]);
+            addNumberLink(content, 'Registratienr.', p[11], Math.max(1, points.filter(function (q) { return q[11] === p[11]; }).length));
+
+            if (p[6].startsWith('https://')) {
+                const link = document.createElement('a');
+                link.href = p[6];
+                link.target = '_blank';
+                link.rel = 'noopener noreferrer';
+                link.textContent = 'Ga naar listing';
+                link.className = 'd-block mt-2';
+                content.appendChild(link);
+            }
+            return content;
+        }
+
+        // accommodaties: bolletjes
+        // grootte van de bolletjes per zoomniveau, kleiner als je verder uitgezoomd bent
+        function getPointRadius() {
+            if (map.getZoom() < 9) {
+                return 1.5;
+            }
+            if (map.getZoom() < 12) {
+                return 2.5;
+            }
+            return 4;
+        }
+
+        // tijdens het zoeken zijn de bolletjes iets groter, zodat de resultaten ook uitgezoomd te vinden zijn
+        function getMarkerRadius() {
+            if (searchText.length >= 2) {
+                return currentRadius + 2;
+            }
+            return currentRadius;
+        }
+
+        // één bolletje op de kaart, grijs als het buiten de selectie valt en er dus geen bezetting is berekend
+        function createMarker(p) {
+            const marker = L.circleMarker([p[0], p[1]], {
+                radius: getMarkerRadius(), weight: searchText.length >= 2 ? 1.5 : 0.5, color: '#333333',
+                fillColor: p[2] === null ? '#bdbdbd' : getRateColor(p[2] / 100), fillOpacity: 0.9
+            })
+                .bindTooltip(function () { return p[2] === null ? 'Buiten de selectie' : p[2] + '% bezet · ' + formatNights(p[3]); })
+                .bindPopup(function () { return createPopup(p); }, { autoPan: false })
+                .addTo(pointLayer);
+
+            marker.on('mouseover', function () {
+                marker.setRadius(getMarkerRadius() + 3);
+                marker.bringToFront();
+            });
+            marker.on('mouseout', function () {
+                marker.setRadius(getMarkerRadius());
+            });
+            return marker;
+        }
+
+        // past een accommodatie bij de zoekopdracht: de titel bevat de tekst, of het KvK- of registratienummer is precies gelijk
+        function matchesSearch(p) {
+            return (p[5] || '').toLowerCase().includes(searchText) || p[10] === searchText || (p[11] || '').toLowerCase() === searchText;
+        }
+
+        // bolletjes opnieuw tekenen na een andere keuze rechtsboven of een zoekopdracht, de vlakken worden lichter als de bolletjes zichtbaar zijn
+        function buildPoints() {
+            pointLayer.clearLayers();
+            searchResults = [];
+            searchIndex = -1;
+            const showPoints = pointMode !== 'none';
+
+            const newFillOpacity = showPoints ? 0.25 : 0.8;
+            if (newFillOpacity !== areaFillOpacity) {
+                areaFillOpacity = newFillOpacity;
+                areaLayer.setStyle(getStyle);
+            }
+            if (!showPoints) {
+                return;
+            }
+
+            // laag even van de kaart, zodat de kaart niet bij elk toegevoegd bolletje opnieuw tekent
+            pointLayer.remove();
+            const searching = searchText.length >= 2;
+            for (const p of points) {
+                if (pointMode === 'exact' && p[4] !== 1) {
+                    continue;
+                }
+                if (searching && !matchesSearch(p)) {
+                    continue;
+                }
+                const marker = createMarker(p);
+                if (searching) {
+                    searchResults.push(marker);
+                }
+            }
+            pointLayer.addTo(map);
+            updateSearchCount();
+        }
+
+        // accommodaties: keuze en zoekveld rechtsboven
+        const pointLayer = L.layerGroup().addTo(map);
+        const noPoints = L.layerGroup().addTo(map);
         const exactPoints = L.layerGroup();
         const allPoints = L.layerGroup();
         const pointControl = L.control.layers({
@@ -745,10 +821,166 @@
             'Alle': allPoints
         }, null, { position: 'topright', collapsed: false }).addTo(map);
 
-        // kopje boven de keuzes, zodat de korte opties duidelijk over accommodaties gaan
+        const pointContainer = pointControl.getContainer();
         const pointTitle = L.DomUtil.create('div', 'fw-semibold small mb-1');
         pointTitle.textContent = 'Accommodaties';
-        pointControl.getContainer().prepend(pointTitle);
+        pointContainer.prepend(pointTitle);
+
+        const searchBox = L.DomUtil.create('div', 'input-group input-group-sm point-search');
+        searchBox.innerHTML =
+            '<span class="input-group-text bg-white">' +
+            '<svg xmlns="http://www.w3.org/2000/svg" width="11" height="11" fill="currentColor" viewBox="0 0 16 16" aria-hidden="true">' +
+            '<path d="M11.742 10.344a6.5 6.5 0 1 0-1.397 1.398h-.001q.044.06.098.115l3.85 3.85a1 1 0 0 0 1.415-1.414l-3.85-3.85a1 1 0 0 0-.115-.1zM12 6.5a5.5 5.5 0 1 1-11 0 5.5 5.5 0 0 1 11 0" />' +
+            '</svg></span>';
+
+        const searchInput = document.createElement('input');
+        searchInput.type = 'text';
+        searchInput.className = 'form-control';
+        searchInput.placeholder = 'Titel, KvK of reg.nr';
+        searchInput.title = 'Zoek op titel, KvK- of registratienummer. Enter: volgende, Shift+Enter: vorige';
+        searchInput.setAttribute('aria-label', 'Zoek accommodatie op titel of nummer');
+
+        const clearButton = document.createElement('button');
+        clearButton.type = 'button';
+        clearButton.className = 'btn btn-outline-secondary d-none';
+        clearButton.textContent = '×';
+        clearButton.title = 'Zoekopdracht wissen';
+        clearButton.setAttribute('aria-label', 'Zoekopdracht wissen');
+
+        searchBox.appendChild(searchInput);
+        searchBox.appendChild(clearButton);
+
+        const searchNav = L.DomUtil.create('div', 'd-flex align-items-center justify-content-between small text-muted mt-2 d-none');
+        const previousButton = document.createElement('button');
+        previousButton.type = 'button';
+        previousButton.className = 'btn btn-sm btn-outline-secondary search-nav-btn';
+        previousButton.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" fill="currentColor" viewBox="0 0 16 16" aria-hidden="true">' +
+            '<path d="M11.354 1.646a.5.5 0 0 1 0 .708L5.707 8l5.647 5.646a.5.5 0 0 1-.708.708l-6-6a.5.5 0 0 1 0-.708l6-6a.5.5 0 0 1 .708 0" /></svg>';
+        previousButton.title = 'Vorige (Shift+Enter)';
+        previousButton.setAttribute('aria-label', 'Vorige accommodatie');
+
+        const searchCount = document.createElement('span');
+
+        const nextButton = document.createElement('button');
+        nextButton.type = 'button';
+        nextButton.className = 'btn btn-sm btn-outline-secondary search-nav-btn';
+        nextButton.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" fill="currentColor" viewBox="0 0 16 16" aria-hidden="true">' +
+            '<path d="M4.646 1.646a.5.5 0 0 1 .708 0l6 6a.5.5 0 0 1 0 .708l-6 6a.5.5 0 0 1-.708-.708L10.293 8 4.646 2.354a.5.5 0 0 1 0-.708" /></svg>';
+        nextButton.title = 'Volgende (Enter)';
+        nextButton.setAttribute('aria-label', 'Volgende accommodatie');
+
+        searchNav.appendChild(previousButton);
+        searchNav.appendChild(searchCount);
+        searchNav.appendChild(nextButton);
+
+        // zoekveld als eigen vak boven de keuzes, met dezelfde opmaak als het vak eronder
+        const searchControl = L.control({ position: 'topright' });
+        searchControl.onAdd = function () {
+            const div = L.DomUtil.create('div', 'leaflet-control-layers point-search-control');
+            L.DomEvent.disableClickPropagation(div);
+            L.DomEvent.disableScrollPropagation(div);
+            div.appendChild(searchBox);
+            div.appendChild(searchNav);
+            return div;
+        };
+        searchControl.addTo(map);
+        pointContainer.before(searchControl.getContainer());
+
+        // accommodaties: zoeken
+
+        // aantal gevonden, of welk resultaat getoond wordt
+        function updateSearchCount() {
+            const searching = searchText.length >= 2;
+            searchNav.classList.toggle('d-none', !searching);
+            if (!searching) {
+                return;
+            }
+            if (searchIndex >= 0) {
+                searchCount.textContent = (searchIndex + 1) + ' van ' + searchResults.length;
+            } else {
+                searchCount.textContent = searchResults.length + ' gevonden';
+            }
+            previousButton.disabled = searchResults.length === 0;
+            nextButton.disabled = searchResults.length === 0;
+        }
+
+        // naar een resultaat en daarna de popup openen, na het laatste weer naar het eerste
+        // al in beeld en ingezoomd: alleen verschuiven, anders invliegen
+        function showSearchResult(index) {
+            if (searchResults.length === 0) {
+                return;
+            }
+            searchIndex = (index + searchResults.length) % searchResults.length;
+            const marker = searchResults[searchIndex];
+            const target = marker.getLatLng();
+            updateSearchCount();
+            map.closePopup();
+
+            if (map.getZoom() >= 15 && map.getBounds().contains(target)) {
+                map.panTo(target, { animate: true, duration: 0.4 });
+                marker.openPopup();
+                return;
+            }
+
+            // tijdens het vliegen wordt het canvas uitgerekt, een bolletje zou dan als grote ring in beeld komen
+            pointLayer.remove();
+            map.once('moveend', function () {
+                pointLayer.addTo(map);
+                marker.openPopup();
+            });
+            map.flyTo(target, Math.max(map.getZoom(), 15), { duration: 0.8 });
+        }
+
+        // zoekopdracht toepassen: bolletjes aanzetten als ze verborgen waren, en bij een KvK-nummer ook buiten de selectie zoeken
+        function applySearch() {
+            searchText = searchInput.value.trim().toLowerCase();
+            clearButton.classList.toggle('d-none', searchInput.value === '');
+
+            if (searchText.length >= 2 && pointMode === 'none') {
+                noPoints.remove();
+                allPoints.addTo(map);
+                pointMode = 'all';
+            }
+            buildPoints();
+            if (/^\d{8}$/.test(searchText)) {
+                loadKvkPoints(searchText);
+            }
+        }
+
+        // accommodaties van dezelfde verhuurder buiten de selectie ophalen, grijs en zonder bezetting
+        async function loadKvkPoints(kvk) {
+            const response = await fetch('?handler=Kvk&kvk=' + kvk);
+            const rows = await response.json();
+            if (searchText !== kvk) {
+                return;
+            }
+            const inSelection = new Set(points.filter(function (p) { return p[10] === kvk; }).map(function (p) { return p[6]; }));
+            for (const row of rows) {
+                if (inSelection.has(row[6]) || (pointMode === 'exact' && row[4] !== 1)) {
+                    continue;
+                }
+                searchResults.push(createMarker(row));
+            }
+            updateSearchCount();
+        }
+
+        // gebeurtenissen en start
+        // toetsen in het zoekveld niet doorgeven aan de kaart (anders zoomt bijvoorbeeld '+'), Enter bladert door de resultaten
+        L.DomEvent.on(searchInput, 'keydown', function (e) {
+            L.DomEvent.stopPropagation(e);
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                showSearchResult(e.shiftKey ? searchIndex - 1 : searchIndex + 1);
+            }
+        });
+        searchInput.addEventListener('input', applySearch);
+        previousButton.addEventListener('click', function () { showSearchResult(searchIndex - 1); });
+        nextButton.addEventListener('click', function () { showSearchResult(searchIndex + 1); });
+        clearButton.addEventListener('click', function () {
+            searchInput.value = '';
+            applySearch();
+            searchInput.focus();
+        });
 
         map.on('baselayerchange', function (e) {
             if (e.layer === noPoints) {
@@ -762,6 +994,18 @@
             }
             buildPoints();
         });
+
+        map.on('zoomend', updateLabels);
+        map.on('zoomend', function () {
+            const radius = getPointRadius();
+            if (radius === currentRadius) {
+                return;
+            }
+            currentRadius = radius;
+            pointLayer.eachLayer(function (marker) { marker.setRadius(getMarkerRadius()); });
+        });
+
+        updateLabels();
         buildPoints();
     </script>
 }

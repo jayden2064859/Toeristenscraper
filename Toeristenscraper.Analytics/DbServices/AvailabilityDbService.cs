@@ -273,7 +273,7 @@ namespace Toeristenscraper.Analytics.DbServices
         }
 
         // locaties van de accommodaties in het gekozen platform en gebied, per listing de laatst gescrapete versie
-        public async Task<List<AccommodationPointDTO>> GetPointsAsync(InsightFilter filter)
+        public async Task<List<AccommodationPointDTO>> GetPointsAsync(InsightFilter filter, string? kvkNumber = null)
         {
             // alle listings ophalen die een locatie hebben 
             IQueryable<AccommodationListing> query = _context.AccommodationListing
@@ -307,6 +307,12 @@ namespace Toeristenscraper.Analytics.DbServices
 
             }
 
+            // zoeken op KvK-nummer (alle listings van die verhuurder ophalen)
+            if (kvkNumber != null)
+            {
+                query = query.Where(l => l.KVKNumber == kvkNumber);
+            }
+
             // elke listing die aan bovenstaande criteria voldoet mappen naar een DTO, die de web app gebruikt om de locaties op de kaart te zetten
             // deze query haalt alle versies van de listings op, en worden hierna gefiltered op de meest recente scrapeversie van elke listing
             List<AccommodationPointDTO> versions = await query
@@ -317,6 +323,8 @@ namespace Toeristenscraper.Analytics.DbServices
                     URL = l.URL,
                     Title = l.Title,
                     ScrapingDate = l.ScrapingDate,
+                    KVKNumber = l.KVKNumber,
+                    RegistrationNumber = l.AccommodationEstablishment != null ? l.AccommodationEstablishment.RegistrationNumber : null,
                     Coordinates = l.Coordinates!,
                     IsExactLocation = l.IsExactLocation == true
                 })
@@ -328,8 +336,60 @@ namespace Toeristenscraper.Analytics.DbServices
                 .Select(g => g.OrderByDescending(v => v.ScrapingDate).First()) // de meest recente versie van elke listing
                 .ToList();
 
+            // laatst bekende reviews per accommodatie, over alle listingversies heen
+            // een review wordt alleen opgeslagen als aantal of score verandert, en hangt dan aan de versie van dat moment
+            var reviewVersions = await _context.AccommodationReview
+                .Where(r => query.Any(l => l.AccommodationListingId == r.AccommodationListingId))
+                .Select(r => new { r.AccommodationListing.PlatformId, r.AccommodationListing.SourceId, r.ReviewCount, r.AverageReviewScore, r.ScrapingDate, r.AccommodationReviewId })
+                .ToListAsync();
+
+            var latestReviews = reviewVersions
+                .GroupBy(r => r.PlatformId + "|" + r.SourceId)
+                .ToDictionary(g => g.Key, g => g.OrderByDescending(r => r.ScrapingDate).ThenByDescending(r => r.AccommodationReviewId).First());
+
+            foreach (AccommodationPointDTO point in mapPoints)
+            {
+                // tijdens een testquery op de VM is een nepnummer gevonden dat door meerdere (8) verhuurders wordt gebruikt,
+                // en dus ongerelateerde listings aan elkaar koppelt. deze wordt daarom expliciet genegeerd
+                if (point.RegistrationNumber == "NLD00000000000000000000")
+                {
+                    point.RegistrationNumber = null;
+                }
+
+                var review = latestReviews.GetValueOrDefault(point.PlatformId + "|" + point.SourceId);
+                if (review != null)
+                {
+                    point.ReviewCount = review.ReviewCount;
+                    point.AverageReviewScore = review.AverageReviewScore;
+                }
+            }
+
             return mapPoints;
 
+        }
+
+        // aantal accommodaties per KvK-nummer in heel Nederland, voor het aantal achter het nummer in de popup
+        // verandert alleen na een run, daarom 6 uur bewaard
+        public async Task<Dictionary<string, int>> GetKvkCountsAsync()
+        {
+            Dictionary<string, int>? cached;
+            if (_cache.TryGetValue("kvkCounts", out cached) && cached != null)
+            {
+                return cached;
+            }
+
+            var accommodations = await _context.AccommodationListing
+                .Where(l => l.KVKNumber != null)
+                .Select(l => new { l.KVKNumber, l.PlatformId, l.SourceId })
+                .Distinct()
+                .ToListAsync();
+
+            Dictionary<string, int> counts = accommodations
+                .GroupBy(a => a.KVKNumber!)
+                .ToDictionary(g => g.Key, g => g.Count());
+
+            _cache.Set("kvkCounts", counts, TimeSpan.FromHours(6));
+            return counts;
         }
     }
 }
