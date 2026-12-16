@@ -728,14 +728,12 @@
             platform.textContent = p[7];
             content.appendChild(platform);
 
-            const info = document.createElement('div');
-            if (p[2] === null) {
-                info.className = 'text-muted small';
-                info.textContent = 'Buiten de huidige selectie, geen bezetting berekend';
-            } else {
+            // bezetting en locatie alleen bij een berekende bezetting
+            if (p[2] !== null) {
+                const info = document.createElement('div');
                 info.textContent = p[2] + '% bezet · ' + formatNights(p[3]) + (p[4] === 1 ? '' : ' · locatie benaderd');
+                content.appendChild(info);
             }
-            content.appendChild(info);
 
             // reviewscore met de schaal van het platform: Airbnb 1 tot 5, Booking.com 1 tot 10
             if (p[9] !== null || p[8] > 0) {
@@ -785,16 +783,20 @@
             return currentRadius;
         }
 
-        // één bolletje op de kaart, grijs als het buiten de selectie valt en er dus geen bezetting is berekend
+        // één bolletje op de kaart, grijs als er geen bezetting is berekend
         function createMarker(p) {
             const marker = L.circleMarker([p[0], p[1]], {
                 radius: getMarkerRadius(), weight: searchText.length >= 2 ? 1.5 : 0.5, color: '#333333',
                 fillColor: p[2] === null ? '#bdbdbd' : getRateColor(p[2] / 100), fillOpacity: 0.9
             })
-                .bindTooltip(function () { return p[2] === null ? 'Buiten de selectie' : p[2] + '% bezet · ' + formatNights(p[3]); })
                 .bindPopup(function () { return createPopup(p); }, { autoPan: false })
                 .addTo(pointLayer);
             marker.point = p;
+
+            // tooltip alleen bij een berekende bezetting, een grijs bolletje heeft geen cijfers om te tonen
+            if (p[2] !== null) {
+                marker.bindTooltip(function () { return p[2] + '% bezet · ' + formatNights(p[3]); });
+            }
 
             marker.on('mouseover', function () {
                 marker.setRadius(getMarkerRadius() + 3);
@@ -998,7 +1000,7 @@
             }
         }
 
-        // accommodaties van dezelfde verhuurder buiten de selectie ophalen, grijs en zonder bezetting
+        // accommodaties van dezelfde verhuurder die niet al op de kaart staan ophalen, grijs en zonder bezetting
         async function loadKvkPoints(kvk) {
             const response = await fetch('?handler=Kvk&kvk=' + kvk);
             const rows = await response.json();
