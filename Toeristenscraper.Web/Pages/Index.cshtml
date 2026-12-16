@@ -310,7 +310,11 @@
             for (const row of document.querySelectorAll('#' + tbodyId + ' tr')) {
                 lines.push(contextValues.concat([row.dataset.name, row.dataset.count, row.dataset.nights, row.dataset.rate]).join(';'));
             }
+            saveCsv(lines, fileName);
+        }
 
+        // regels als CSV-bestand downloaden
+        function saveCsv(lines, fileName) {
             // het teken aan het begin zorgt dat Excel letters als é en â goed toont
             const file = new Blob(['\uFEFF' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
             const link = document.createElement('a');
@@ -318,6 +322,11 @@
             link.download = fileName;
             link.click();
             URL.revokeObjectURL(link.href);
+        }
+
+        // waarde tussen aanhalingstekens, zodat een titel met een puntkomma of aanhalingsteken de kolommen niet verschuift
+        function csvValue(value) {
+            return '"' + String(value ?? '').replace(/"/g, '""') + '"';
         }
 
         document.getElementById('regionPrev').addEventListener('click', function () { showPage(currentPage - 1); });
@@ -342,7 +351,7 @@
         // kaart: data en instellingen
         const mapData = JSON.parse(document.getElementById('mapData').textContent);
         const months = JSON.parse(document.getElementById('monthData').textContent); // [sleutel, naam] per maand
-        const points = JSON.parse(document.getElementById('pointData').textContent); // [breedte, lengte, bezetting %, bezette nachten, exact, titel, url, platform, aantal reviews, reviewscore, KvK-nummer, registratienummer, aantal accommodaties met dit KvK-nummer]
+        const points = JSON.parse(document.getElementById('pointData').textContent); // [breedte, lengte, bezetting %, bezette nachten, exact, titel, url, platform, aantal reviews, reviewscore, KvK-nummer, registratienummer, aantal accommodaties met dit KvK-nummer, woonplaats]
         const periodLabel = '@Model.FormatDate(Model.Filter.FromDate) t/m @Model.FormatDate(Model.Filter.ToDate)';
         const mapElement = document.getElementById('map');
         const groupByLevel = parseInt(mapElement.dataset.groupBy); // 1 = woonplaats, 2 = gemeente, 3 = provincie
@@ -368,7 +377,7 @@
             attribution: 'Kaartgegevens &copy; Kadaster'
         }).addTo(map);
 
-        let currentRadius = getPointRadius();
+        let currentRadius;
 
         // kaart: kleuren en stijl van de vlakken
 
@@ -561,7 +570,6 @@
         }
 
         // kaart: vakken (gebiedslabel, legenda, slider)
-
         // gekozen gebied linksboven, met een kruisje dat het gebiedsfilter wist
         const selectedFeature = mapData.features.find(function (f) { return f.properties.kind === 'selected'; });
         if (selectedFeature) {
@@ -690,7 +698,7 @@
             const content = document.createElement('div');
 
             const title = document.createElement('strong');
-            title.textContent = p[5] || 'Zonder titel';
+            title.textContent = p[5] || 'Geen titel';
             content.appendChild(title);
 
             const platform = document.createElement('div');
@@ -764,6 +772,7 @@
                 .bindTooltip(function () { return p[2] === null ? 'Buiten de selectie' : p[2] + '% bezet · ' + formatNights(p[3]); })
                 .bindPopup(function () { return createPopup(p); }, { autoPan: false })
                 .addTo(pointLayer);
+            marker.point = p;
 
             marker.on('mouseover', function () {
                 marker.setRadius(getMarkerRadius() + 3);
@@ -874,8 +883,22 @@
         nextButton.title = 'Volgende (Enter)';
         nextButton.setAttribute('aria-label', 'Volgende accommodatie');
 
+        const exportButton = document.createElement('button');
+        exportButton.type = 'button';
+        exportButton.className = 'btn btn-sm btn-outline-secondary search-nav-btn';
+        exportButton.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" fill="currentColor" viewBox="0 0 16 16" aria-hidden="true">' +
+            '<path d="M.5 9.9a.5.5 0 0 1 .5.5v2.5a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-2.5a.5.5 0 0 1 1 0v2.5a2 2 0 0 1-2 2H2a2 2 0 0 1-2-2v-2.5a.5.5 0 0 1 .5-.5" />' +
+            '<path d="M7.646 11.854a.5.5 0 0 0 .708 0l3-3a.5.5 0 0 0-.708-.708L8.5 10.293V1.5a.5.5 0 0 0-1 0v8.793L5.354 8.146a.5.5 0 1 0-.708.708z" /></svg>';
+        exportButton.title = 'Zoekresultaten downloaden als CSV';
+        exportButton.setAttribute('aria-label', 'Zoekresultaten downloaden als CSV');
+
+        const searchInfo = document.createElement('span');
+        searchInfo.className = 'd-flex align-items-center gap-1';
+        searchInfo.appendChild(searchCount);
+        searchInfo.appendChild(exportButton);
+
         searchNav.appendChild(previousButton);
-        searchNav.appendChild(searchCount);
+        searchNav.appendChild(searchInfo);
         searchNav.appendChild(nextButton);
 
         // zoekveld als eigen vak boven de keuzes, met dezelfde opmaak als het vak eronder
@@ -907,6 +930,7 @@
             }
             previousButton.disabled = searchResults.length === 0;
             nextButton.disabled = searchResults.length === 0;
+            exportButton.disabled = searchResults.length === 0;
         }
 
         // naar een resultaat en daarna de popup openen, na het laatste weer naar het eerste
@@ -969,6 +993,23 @@
             updateSearchCount();
         }
 
+        // gevonden accommodaties downloaden, inclusief die buiten de selectie bij een KvK-nummer
+        function exportSearchResults() {
+            const lines = ['Platform;Titel;URL;KvK-nummer;Registratienummer;Woonplaats'];
+            for (const marker of searchResults) {
+                const p = marker.point;
+                lines.push([p[7], p[5], p[6], p[10], p[11], p[13]].map(csvValue).join(';'));
+            }
+            const searchName = searchInput.value.trim().replace(/[^a-zA-Z0-9]+/g, '_');
+            let prefix = 'zoekresultaten_';
+            if (/^\d{8}$/.test(searchText)) {
+                prefix = 'kvk_';
+            } else if (points.some(function (p) { return (p[11] || '').toLowerCase() === searchText; })) {
+                prefix = 'registratienummer_';
+            }
+            saveCsv(lines, prefix + searchName + '_' + new Date().toISOString().slice(0, 10) + '.csv');
+        }
+
         // gebeurtenissen en start
         // toetsen in het zoekveld niet doorgeven aan de kaart (anders zoomt bijvoorbeeld '+'), Enter bladert door de resultaten
         L.DomEvent.on(searchInput, 'keydown', function (e) {
@@ -986,6 +1027,7 @@
             applySearch();
             searchInput.focus();
         });
+        exportButton.addEventListener('click', exportSearchResults);
 
         map.on('baselayerchange', function (e) {
             if (e.layer === noPoints) {
@@ -1010,6 +1052,7 @@
             pointLayer.eachLayer(function (marker) { marker.setRadius(getMarkerRadius()); });
         });
 
+        currentRadius = getPointRadius();
         updateLabels();
         buildPoints();
     </script>

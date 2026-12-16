@@ -14,6 +14,7 @@ namespace Toeristenscraper.Analytics.DTOs
         public string? Title { get; set; } = string.Empty;
         public int? ReviewCount { get; set; }
         public decimal? AverageReviewScore { get; set; }
+        public string? City { get; set; }
         public string? KVKNumber { get; set; }
         public string? RegistrationNumber { get; set; }
         public DateOnly ScrapingDate { get; set; } // om per listing de laatste versie te kiezen

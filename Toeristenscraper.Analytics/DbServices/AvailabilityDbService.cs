@@ -322,6 +322,7 @@ namespace Toeristenscraper.Analytics.DbServices
                     SourceId = l.SourceId,
                     URL = l.URL,
                     Title = l.Title,
+                    City = l.City,
                     ScrapingDate = l.ScrapingDate,
                     KVKNumber = l.KVKNumber,
                     RegistrationNumber = l.AccommodationEstablishment != null ? l.AccommodationEstablishment.RegistrationNumber : null,
