@@ -44,7 +44,6 @@ namespace Toeristenscraper.Web.Pages
         public string ObservationOffsetText { get; set; } = string.Empty;
 
         public List<Platform> Platforms { get; set; } = new List<Platform>();
-        public List<string> RegionNames { get; set; } = new List<string>();
         public List<SelectListItem> RegionOptions { get; set; } = new List<SelectListItem>();
         public List<SelectListItem> GroupByOptions { get; set; } = new List<SelectListItem>();
 
@@ -201,16 +200,17 @@ namespace Toeristenscraper.Web.Pages
             }
         }
 
-        // keuzelijsten voor gebiedsnaam en 'Opdelen per'. Een gebiedsnaam die op dit niveau niet bestaat wordt genegeerd,
+        // keuzelijsten voor gebiedsnaam en 'Opdelen per'. De keuzelijst bevat alle gebieden uit de referentietabel, ook zonder data,
         // en opdelen kan alleen op hetzelfde of een kleiner niveau dan het gekozen gebiedsniveau
         private async Task SetRegionOptionsAsync()
         {
-            RegionNames = await _dbService.GetRegionNamesAsync(Filter.RegionLevel);
-            if (Filter.RegionName != null && !RegionNames.Contains(Filter.RegionName))
+            Dictionary<string, Geometry> boundaries = await _boundaryService.GetBoundariesAsync(Filter.RegionLevel);
+
+            if (Filter.RegionName != null && !boundaries.ContainsKey(Filter.RegionName))
             {
                 Filter.RegionName = null;
             }
-            foreach (string regionName in RegionNames)
+            foreach (string regionName in boundaries.Keys.OrderBy(k => k))
             {
                 RegionOptions.Add(new SelectListItem(RegionKey.GetFullRegionNameForUI(regionName), regionName));
             }
@@ -309,7 +309,7 @@ namespace Toeristenscraper.Web.Pages
             return JsonSerializer.Serialize(csvContext);
         }
 
-        // GeoJSON voor de kaart: de gebieden uit 'Per gebied' gekleurd, en bij een gekozen gebied ook de rand daarvan en de buren in grijs
+        // GeoJSON voor de kaart: de gebieden uit 'Per gebied' gekleurd, de gebieden zonder data binnen de selectie grijs, en bij een gekozen gebied ook de rand daarvan en de buren
         private async Task<string> BuildMapDataAsync(List<AccommodationDayCountDTO> dayCounts)
         {
             List<object> features = new List<object>();
@@ -361,6 +361,39 @@ namespace Toeristenscraper.Web.Pages
                     FormatNumber(region.OccupiedDays, "N0"), perRegionPerMonth.GetValueOrDefault(key)));
             }
 
+            // alle gebieden binnen de selectie ook als transparant vlak onder de gekleurde vlakken, zodat elk gebied te vinden en aan te klikken is
+            // een gebied met data is alleen gekleurd over de woonplaatsen met listings, de rest (bijv Ulestraten in Meerssen) valt zo ook onder een klikbaar vlak
+            // niet op het niveau Nederland met opdeling per woonplaats, dat zouden ongeveer 2.500 vormen zijn
+            bool allCitiesOfNetherlands = Filter.RegionName == null && Filter.GroupByRegionLevel == RegionLevel.City;
+            if (!allCitiesOfNetherlands)
+            {
+                HashSet<string> keysWithData = PerRegion.Select(r => GetRegionKey(r)).ToHashSet();
+                Dictionary<string, Geometry> groupBoundaries = await _boundaryService.GetBoundariesAsync(Filter.GroupByRegionLevel);
+                List<string> keysInSelection = await _boundaryService.GetRegionKeysWithinAsync(Filter.GroupByRegionLevel, Filter.RegionLevel, Filter.RegionName);
+
+                foreach (string key in keysInSelection)
+                {
+                    Geometry? geometry = groupBoundaries.GetValueOrDefault(key);
+                    if (geometry == null)
+                    {
+                        continue;
+                    }
+
+                    string name = RegionKey.GetFullRegionNameForUI(key);
+                    string tooltip = name + ": geen scrapedata";
+                    if (keysWithData.Contains(key))
+                    {
+                        // een woonplaats met data is al helemaal gekleurd, daar is geen vlak eronder nodig
+                        if (Filter.GroupByRegionLevel == RegionLevel.City)
+                        {
+                            continue;
+                        }
+                        tooltip = name + ": geen scrapedata";
+                    }
+                    features.Add(CreateFeature(geometry, "empty", key, name, tooltip, null, 0, "", null));
+                }
+            }
+
             if (Filter.RegionName != null)
             {
                 Dictionary<string, Geometry> levelBoundaries = await _boundaryService.GetBoundariesAsync(Filter.RegionLevel);
@@ -370,27 +403,6 @@ namespace Toeristenscraper.Web.Pages
                 {
                     string selectedName = RegionKey.GetFullRegionNameForUI(Filter.RegionName);
                     features.Add(CreateFeature(selectedGeometry, "selected", Filter.RegionName, selectedName, selectedName, null, 0, "", null));
-                }
-
-                List<string> neighbourKeys = await _boundaryService.GetNeighbourKeysAsync(Filter.RegionLevel, Filter.RegionName);
-                foreach (string neighbourKey in neighbourKeys)
-                {
-                    Geometry? neighbourGeometry = levelBoundaries.GetValueOrDefault(neighbourKey);
-                    if (neighbourGeometry == null)
-                    {
-                        continue;
-                    }
-
-                    // een buur zonder listings staat niet in de keuzelijst, die is wel zichtbaar maar niet klikbaar
-                    string neighbourName = RegionKey.GetFullRegionNameForUI(neighbourKey);
-                    string kind = "neighbour";
-                    string tooltip = neighbourName;
-                    if (!RegionNames.Contains(neighbourKey))
-                    {
-                        kind = "neighbourNoData";
-                        tooltip = neighbourName + ", geen data";
-                    }
-                    features.Add(CreateFeature(neighbourGeometry, kind, neighbourKey, neighbourName, tooltip, null, 0, "", null));
                 }
             }
 

@@ -44,6 +44,15 @@ html {
     display: none;
 }
 
+.no-data-label div {
+    transform: translate(-50%, -50%);
+    white-space: nowrap;
+    font-size: 13px;
+    font-style: italic;
+    color: #555;
+    text-shadow: 0 0 3px #fff, 0 0 3px #fff, 0 0 3px #fff;
+}
+
 .leaflet-interactive:focus {
     outline: none;
 }

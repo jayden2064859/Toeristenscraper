@@ -87,59 +87,52 @@ namespace Toeristenscraper.Analytics.DbServices
             return boundaries;
         }
 
-        // buren van een gebied op hetzelfde niveau: gebieden binnen 0.01 graad (ongeveer 1 km), zodat ook eilanden buren hebben
-        public async Task<List<string>> GetNeighbourKeysAsync(RegionLevel regionLevel, string regionName)
+        // sleutels van alle gebieden op het niveau van 'Opdelen per' binnen het gekozen gebied, of in heel Nederland als er geen gebied gekozen is
+        public async Task<List<string>> GetRegionKeysWithinAsync(RegionLevel groupByLevel, RegionLevel regionLevel, string? regionName)
         {
-            List<string> neighbourKeys = new List<string>();
+            IQueryable<LocalityBoundary> boundaries = _context.LocalityBoundary;
 
-            if (regionLevel == RegionLevel.City)
+            if (regionName != null)
             {
-                string[] regionParts = RegionKey.SplitRegionKey(regionName);
-                string cityName = regionParts[0];
-                string municipalityName = regionParts[1];
-
-                // de vorm(en) van het gekozen gebied, blijft een query zodat alles in één SQL-query wordt uitgevoerd
-                IQueryable<LocalityBoundary> selected = _context.LocalityBoundary
-                    .Where(b => b.City == cityName && b.Municipality == municipalityName);
-
-                var neighbours = await _context.LocalityBoundary
-                    .Where(b => b.City != null && b.Municipality != null)
-                    .Where(b => !(b.City == cityName && b.Municipality == municipalityName))
-                    .Where(b => selected.Any(s => s.Geom.IsWithinDistance(b.Geom, 0.01)))
-                    .Select(b => new { b.City, b.Municipality })
-                    .Distinct()
-                    .ToListAsync();
-
-                foreach (var neighbour in neighbours)
+                if (regionLevel == RegionLevel.City)
                 {
-                    neighbourKeys.Add(RegionKey.CreateRegionKey(neighbour.City!, neighbour.Municipality!));
+                    string[] regionParts = RegionKey.SplitRegionKey(regionName);
+                    string cityName = regionParts[0];
+                    string municipalityName = regionParts[1];
+                    boundaries = boundaries.Where(b => b.City == cityName && b.Municipality == municipalityName);
+                }
+                else if (regionLevel == RegionLevel.Municipality)
+                {
+                    boundaries = boundaries.Where(b => b.Municipality == regionName);
+                }
+                else
+                {
+                    boundaries = boundaries.Where(b => b.Province == regionName);
                 }
             }
-            else if (regionLevel == RegionLevel.Municipality)
-            {
-                IQueryable<LocalityBoundary> selected = _context.LocalityBoundary
-                    .Where(b => b.Municipality == regionName);
 
-                neighbourKeys = await _context.LocalityBoundary
-                    .Where(b => b.Municipality != null && b.Municipality != regionName)
-                    .Where(b => selected.Any(s => s.Geom.IsWithinDistance(b.Geom, 0.01)))
-                    .Select(b => b.Municipality!)
-                    .Distinct()
-                    .ToListAsync();
-            }
-            else
-            {
-                IQueryable<LocalityBoundary> selected = _context.LocalityBoundary
-                    .Where(b => b.Province == regionName);
+            var regions = await boundaries
+                .Select(b => new { b.City, b.Municipality, b.Province })
+                .Distinct()
+                .ToListAsync();
 
-                neighbourKeys = await _context.LocalityBoundary
-                    .Where(b => b.Province != null && b.Province != regionName)
-                    .Where(b => selected.Any(s => s.Geom.IsWithinDistance(b.Geom, 0.01)))
-                    .Select(b => b.Province!)
-                    .Distinct()
-                    .ToListAsync();
+            HashSet<string> keys = new HashSet<string>();
+            foreach (var region in regions)
+            {
+                if (groupByLevel == RegionLevel.City && region.City != null && region.Municipality != null)
+                {
+                    keys.Add(RegionKey.CreateRegionKey(region.City, region.Municipality));
+                }
+                else if (groupByLevel == RegionLevel.Municipality && region.Municipality != null)
+                {
+                    keys.Add(region.Municipality);
+                }
+                else if (groupByLevel == RegionLevel.Province && region.Province != null)
+                {
+                    keys.Add(region.Province);
+                }
             }
-            return neighbourKeys;
+            return keys.ToList();
         }
 
         // vorm vereenvoudigen zonder dat buurvlakken over elkaar gaan lopen, daarna de coördinaten afronden

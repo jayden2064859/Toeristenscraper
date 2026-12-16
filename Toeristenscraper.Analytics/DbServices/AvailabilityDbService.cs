@@ -210,48 +210,6 @@ namespace Toeristenscraper.Analytics.DbServices
             return platforms;
         }
 
-
-        // alle bestaande gebiedsnamen op het gekozen niveau, voor de keuzelijst in de presentatielaag
-        public async Task<List<string>> GetRegionNamesAsync(RegionLevel regionLevel)
-        {
-            // wanneer woonplaatsniveau gekozen wordt, worden alle unieke woonplaats/gemeente combinaties opgehaald
-            if (regionLevel == RegionLevel.City)
-            {
-                var uniqueCityMunicipalityPairs = await _context.AccommodationListing
-                    .Select(l => new { l.City, l.Municipality })
-                    .Where(p => p.City != null && p.Municipality != null)
-                    .Distinct()
-                    .ToListAsync();
-
-                List<string> regionKeys = new List<string>();
-                foreach (var pair in uniqueCityMunicipalityPairs)
-                {
-                    regionKeys.Add(RegionKey.CreateRegionKey(pair.City!, pair.Municipality!));
-                }
-                regionKeys.Sort();
-                return regionKeys;
-            }
-
-            IQueryable<string?> names;
-            if (regionLevel == RegionLevel.Municipality)
-            {
-                names = _context.AccommodationListing.Select(l => l.Municipality);
-            }
-            else
-            {
-                names = _context.AccommodationListing.Select(l => l.Province);
-            }
-
-            List<string> regionNames = await names
-                .Where(n => n != null)
-                .Distinct()
-                .OrderBy(n => n)
-                .Select(n => n!) // na de null-check is elke naam gevuld
-                .ToListAsync();
-
-            return regionNames;
-        }
-
         // eerste dag waarop gescraped is (null als er nog geen data is), ondergrens voor de datumkeuze
         public async Task<DateOnly?> GetFirstScrapingDateAsync()
         {

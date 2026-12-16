@@ -18,7 +18,7 @@
     <!-- kaart -->
     <div class="col-xl-6 col-lg-6">
         <div id="map" class="panel sticky-top" style="top: 1rem; height: calc(100vh - 2rem); min-height: 500px;"
-             data-region-level="@((int)Model.Filter.RegionLevel)" data-group-by="@((int)Model.Filter.GroupByRegionLevel)"></div>
+             data-group-by="@((int)Model.Filter.GroupByRegionLevel)"></div>
     </div>
 
     <div class="col-xl-6 col-lg-6">
@@ -96,8 +96,17 @@
                     i
                 </button>
             </div>
-            <div class="text-muted small mt-2">gemiddeld @Model.FormatNumber(Model.Total.AverageObservedDays, "0.0") geobserveerde dagen per accommodatie</div>
-
+            @if (Model.Total.AccommodationCount == 0)
+            {
+                <div class="alert alert-light border small mt-3 mb-0">
+                    <strong>Geen scrapedata voor deze selectie@(Model.Filter.RegionName != null ? " (" + RegionKey.GetFullRegionNameForUI(Model.Filter.RegionName) + ")" : "")</strong><br />
+                    Kies een ander gebied in de keuzelijst, of ga terug via het kruisje op de kaart.
+                </div>
+            }
+            else
+            {
+                <div class="text-muted small mt-2">gemiddeld @Model.FormatNumber(Model.Total.AverageObservedDays, "0.0") geobserveerde dagen per accommodatie</div>
+            }
             <div class="collapse" id="metadata">
                 <div class="small text-muted border-top mt-3 pt-2">
                     Gebaseerd op scrapedagen @Model.FormatDate(Model.Metadata!.FirstScrapingDate) t/m @Model.FormatDate(Model.Metadata.LastScrapingDate),
@@ -112,7 +121,7 @@
         </div>
 
         <!-- tabellen -->
-        <div class="row g-3 mt-1">
+        <div class="row g-3 mt-1 @(Model.Total.AccommodationCount == 0 ? "d-none" : "")">
             <div class="col-12 small">
                 <div class="panel p-3">
                     <div class="d-flex justify-content-between align-items-center mb-2">
@@ -355,13 +364,13 @@
         const periodLabel = '@Model.FormatDate(Model.Filter.FromDate) t/m @Model.FormatDate(Model.Filter.ToDate)';
         const mapElement = document.getElementById('map');
         const groupByLevel = parseInt(mapElement.dataset.groupBy); // 1 = woonplaats, 2 = gemeente, 3 = provincie
-        const regionLevel = parseInt(mapElement.dataset.regionLevel);
         const minAccommodations = 10; // minder accommodaties geeft geen betrouwbaar percentage, dat vlak wordt grijs
         const labelZoom = 9;
         const netherlands = L.latLngBounds([50.70, 3.30], [53.60, 7.25]);
 
         let selectedMonth = null; // null = hele periode, anders de sleutel van de maand uit de slider
         let areaFillOpacity = 0.8;
+        const emptyFillOpacity = 0.25; // gebieden zonder data blijven transparant, binnen een gekozen gebied worden ze grijs door de onderlaag
         let pointMode = 'none'; // 'none', 'exact' of 'all'
         let searchText = '';
         let searchResults = [];
@@ -414,17 +423,14 @@
             return getRateColor(values.rate);
         }
 
-        // stijl per soort vlak: gekozen gebied, buur (met of zonder data) of gekleurd gebied
+        // stijl per soort vlak: gekozen gebied, gebied zonder data of gekleurd gebied
         function getStyle(feature) {
             const kind = feature.properties.kind;
             if (kind === 'selected') {
                 return { color: '#222222', weight: 3, fill: false };
             }
-            if (kind === 'neighbour') {
-                return { color: '#888888', weight: 1, fillColor: '#d9d9d9', fillOpacity: 0.5 };
-            }
-            if (kind === 'neighbourNoData') {
-                return { color: '#aaaaaa', weight: 1, fillColor: '#eeeeee', fillOpacity: 0.3 };
+            if (kind === 'empty') {
+                return { color: '#ffffff', weight: 1, fillColor: '#e0e0e0', fillOpacity: emptyFillOpacity };
             }
             return { color: '#ffffff', weight: 1, fillColor: getColor(feature.properties), fillOpacity: areaFillOpacity };
         }
@@ -449,32 +455,35 @@
             window.location.search = params.toString();
         }
 
-        // tooltip, aanwijzen en klikken per vlak
+        // aanwijzen en klikken per vlak
         function onEachFeature(feature, layer) {
             const properties = feature.properties;
+            const isArea = properties.kind === 'area' || properties.kind === 'empty';
 
-            if (properties.kind === 'neighbour' || properties.kind === 'neighbourNoData') {
-                layer.bindTooltip(properties.tooltip, { sticky: true });
-            }
-
-            // gekleurde vlakken lichten op via de vulling: een zwarte rand zou de kieren tussen samengevoegde woonplaatsen als streepjes laten zien
+            // vlakken lichten op via de vulling: een zwarte rand zou de kieren tussen samengevoegde woonplaatsen als streepjes laten zien
+            // ingezoomd staat er een vast label met naam en percentage, bij aanwijzen komt het aantal accommodaties erbij, net als in de tooltip uitgezoomd
             layer.on('mouseover', function () {
                 if (properties.kind === 'area') {
                     layer.setStyle({ fillOpacity: Math.min(areaFillOpacity + 0.2, 1) });
-                } else if (properties.kind !== 'selected') {
-                    layer.setStyle({ weight: 3, color: '#333333' });
+                    const values = getAreaValues(properties);
+                    if (values !== null && layer.getTooltip() && layer.getTooltip().options.permanent) {
+                        layer.setTooltipContent(values.tooltip);
+                    }
+                } else if (properties.kind === 'empty') {
+                    layer.setStyle({ fillOpacity: emptyFillOpacity + 0.2 });
                 }
             });
             layer.on('mouseout', function () {
                 layer.setStyle(getStyle(feature));
+                const values = getAreaValues(properties);
+                if (properties.kind === 'area' && values !== null && layer.getTooltip() && layer.getTooltip().options.permanent) {
+                    layer.setTooltipContent(values.label);
+                }
             });
 
-            if (properties.kind === 'area') {
+            if (isArea) {
                 const lowerLevel = Math.max(1, groupByLevel - 1);
                 layer.on('click', function () { openRegion(groupByLevel, properties.key, lowerLevel); });
-            }
-            if (properties.kind === 'neighbour') {
-                layer.on('click', function () { openRegion(regionLevel, properties.key, groupByLevel); });
             }
         }
 
@@ -487,20 +496,25 @@
             }).addTo(map);
         }
 
-        // volgorde van de lagen: buren, grijze onderlaag van het gekozen gebied, gekleurde vlakken, en de dikke rand bovenop
-        createLayer(['neighbour', 'neighbourNoData']);
+        // volgorde van de lagen: grijze onderlaag van het gekozen gebied, gebieden zonder data, gekleurde vlakken
         L.geoJSON(mapData, {
             filter: function (feature) { return feature.properties.kind === 'selected'; },
             style: { stroke: false, fillColor: '#e0e0e0', fillOpacity: 0.6 },
             interactive: false
         }).addTo(map);
+        const emptyLayer = createLayer(['empty']);
         const areaLayer = createLayer(['area']);
-        const selectedLayer = createLayer(['selected']);
 
+        // de dikke rand vangt geen muis op: op het canvas telt ook de binnenkant van een vlak zonder vulling als raak, dan krijgen de vlakken eronder geen tooltip of klik
+        const selectedLayer = L.geoJSON(mapData, {
+            filter: function (feature) { return feature.properties.kind === 'selected'; },
+            style: getStyle,
+            interactive: false
+        }).addTo(map);
+
+        // gekozen gebied in beeld, anders altijd heel NL
         if (selectedLayer.getLayers().length > 0) {
             map.fitBounds(selectedLayer.getBounds(), { padding: [20, 20] });
-        } else if (areaLayer.getLayers().length > 0) {
-            map.fitBounds(areaLayer.getBounds(), { padding: [20, 20] });
         } else {
             map.fitBounds(netherlands);
         }
@@ -556,7 +570,7 @@
                 layer.unbindTooltip();
                 const values = getAreaValues(layer.feature.properties);
                 if (values === null) {
-                    layer.bindTooltip('Geen accommodaties in deze maand', { sticky: true });
+                    layer.bindTooltip('Geen scrapedata in deze maand', { sticky: true });
                 } else if (showLabels) {
                     layer.bindTooltip(values.label, { permanent: true, direction: 'center', className: 'map-label' });
                     layer.openTooltip(layer.feature.properties.labelPoint);
@@ -593,6 +607,14 @@
                 return div;
             };
             regionChip.addTo(map);
+            if (@(Model.Total.AccommodationCount == 0 ? "true" : "false")) {
+                const noDataText = document.createElement('div');
+                noDataText.textContent = 'Geen scrapedata';
+                L.marker(selectedFeature.properties.labelPoint, {
+                    interactive: false,
+                    icon: L.divIcon({ className: 'no-data-label', html: noDataText, iconSize: null })
+                }).addTo(map);
+            }
         }
 
         // legenda rechtsonder
@@ -602,7 +624,7 @@
             const classes = [
                 ['#eff3ff', '0 tot 20%'], ['#bdd7e7', '20 tot 40%'], ['#6baed6', '40 tot 60%'],
                 ['#3182bd', '60 tot 80%'], ['#08519c', '80 tot 100%'], ['#bdbdbd', 'minder dan ' + minAccommodations + ' accommodaties'],
-                ['#e0e0e0', 'geen accommodaties']
+                ['#e0e0e0', 'geen scrapedata']
             ];
             let html = '<strong>Bezettingsgraad</strong><br>';
             for (const item of classes) {
