@@ -798,7 +798,7 @@
                 marker.bindTooltip(function () { return p[2] + '% bezet · ' + formatNights(p[3]); });
             }
 
-            marker.on('mouseover', function () {
+                        marker.on('mouseover', function () {
                 marker.setRadius(getMarkerRadius() + 3);
                 marker.bringToFront();
             });
@@ -975,13 +975,9 @@
                 return;
             }
 
-            // tijdens het vliegen wordt het canvas uitgerekt, een bolletje zou dan als grote ring in beeld komen
-            pointLayer.remove();
-            map.once('moveend', function () {
-                pointLayer.addTo(map);
-                marker.openPopup();
-            });
-            map.flyTo(target, Math.max(map.getZoom(), 15), { duration: 0.8 });
+            // direct naar het zoekresultaat
+            map.setView(target, Math.max(map.getZoom(), 15));
+            marker.openPopup();
         }
 
         // zoekopdracht toepassen: bolletjes aanzetten als ze verborgen waren, en bij een KvK-nummer ook buiten de selectie zoeken
