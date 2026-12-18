@@ -371,7 +371,7 @@
         // kaart: data en instellingen
         const mapData = JSON.parse(document.getElementById('mapData').textContent);
         const months = JSON.parse(document.getElementById('monthData').textContent); // [sleutel, naam] per maand
-        const points = JSON.parse(document.getElementById('pointData').textContent); // [breedte, lengte, bezetting %, bezette nachten, exact, titel, url, platform, aantal reviews, reviewscore, KvK-nummer, registratienummer, aantal accommodaties met dit KvK-nummer, woonplaats]
+        const points = JSON.parse(document.getElementById('pointData').textContent); // [breedte, lengte, bezetting %, bezette nachten, exact, titel, url, platform, aantal reviews, reviewscore, KvK-nummer, registratienummer, aantal accommodaties met dit KvK-nummer, woonplaats, adres]
         const periodLabel = '@Model.FormatDate(Model.Filter.FromDate) t/m @Model.FormatDate(Model.Filter.ToDate)';
         const mapElement = document.getElementById('map');
         const groupByLevel = parseInt(mapElement.dataset.groupBy); // 1 = woonplaats, 2 = gemeente, 3 = provincie
@@ -1026,10 +1026,10 @@
 
         // gevonden accommodaties downloaden, inclusief die buiten de selectie bij een KvK-nummer
         function exportSearchResults() {
-            const lines = ['Platform;Titel;URL;KvK-nummer;Registratienummer;Woonplaats'];
+            const lines = ['Platform;Titel;URL;KvK-nummer;Registratienummer;Adres;Woonplaats'];
             for (const marker of searchResults) {
                 const p = marker.point;
-                lines.push([p[7], p[5], p[6], p[10], p[11], p[13]].map(csvValue).join(';'));
+                lines.push([p[7], p[5], p[6], p[10], p[11], p[14], p[13]].map(csvValue).join(';'));
             }
             const searchName = searchInput.value.trim().replace(/[^a-zA-Z0-9]+/g, '_');
             let prefix = 'zoekresultaten_';

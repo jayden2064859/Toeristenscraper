@@ -281,6 +281,7 @@ namespace Toeristenscraper.Analytics.DbServices
                     URL = l.URL,
                     Title = l.Title,
                     City = l.City,
+                    Address = l.Address,
                     ScrapingDate = l.ScrapingDate,
                     KVKNumber = l.KVKNumber,
                     RegistrationNumber = l.AccommodationEstablishment != null ? l.AccommodationEstablishment.RegistrationNumber : null,

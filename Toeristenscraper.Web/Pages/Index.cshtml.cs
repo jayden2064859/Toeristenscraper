@@ -467,7 +467,7 @@ namespace Toeristenscraper.Web.Pages
         }
 
         // één bolletje als korte rij: breedte, lengte, bezetting %, bezette nachten, exact (1) of benaderd (0), titel, url, platform,
-        // aantal reviews, reviewscore, KvK-nummer, registratienummer, het aantal accommodaties met dit KvK-nummer en de woonplaats. Zonder bezetting voor een accommodatie buiten de selectie
+        // aantal reviews, reviewscore, KvK-nummer, registratienummer, het aantal accommodaties met dit KvK-nummer, de woonplaats en adresregel. Zonder bezetting voor een accommodatie buiten de selectie
         private static object?[] CreatePointRow(AccommodationPointDTO point, AccommodationOccupancyDTO? occupancy, string platformName, Dictionary<string, int> kvkCounts)
         {
             decimal? rate = null;
@@ -491,7 +491,7 @@ namespace Toeristenscraper.Web.Pages
             }
 
             return new object?[] { Math.Round(point.Latitude, 5), Math.Round(point.Longitude, 5), rate, nights, exact,
-                point.Title ?? "", point.URL ?? "", platformName, point.ReviewCount, point.AverageReviewScore, point.KVKNumber, point.RegistrationNumber, kvkCount, point.City };
+                point.Title ?? "", point.URL ?? "", platformName, point.ReviewCount, point.AverageReviewScore, point.KVKNumber, point.RegistrationNumber, kvkCount, point.City, point.Address };
         }
 
         // één vlak op de kaart: de vorm uit PostGIS, met de gegevens voor kleur, label, tooltip en klik
