@@ -12,6 +12,14 @@
         "src/images/logo.svg",
         "src/images/marker.svg"
       ]
+    },
+    {
+      "library": "tom-select@2.4.3",
+      "destination": "wwwroot/lib/tom-select/",
+      "files": [
+        "dist/css/tom-select.bootstrap5.min.css",
+        "dist/js/tom-select.complete.min.js"
+      ]
     }
   ]
 }

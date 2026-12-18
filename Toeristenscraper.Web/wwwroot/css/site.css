@@ -173,3 +173,7 @@ body {
     padding: 0.15rem 0.5rem;
     line-height: 1;
 }
+
+.ts-wrapper.single.input-active .ts-control > .item {
+    display: none;
+}

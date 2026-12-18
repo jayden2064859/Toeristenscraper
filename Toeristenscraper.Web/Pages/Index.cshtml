@@ -13,6 +13,7 @@
 
 <link rel="stylesheet" href="~/lib/leaflet/dist/leaflet.css" />
 <link rel="stylesheet" href="~/lib/flatpickr/dist/flatpickr.min.css" />
+<link rel="stylesheet" href="~/lib/tom-select/dist/css/tom-select.bootstrap5.min.css" />
 
 <div class="row g-4 mb-4">
     <!-- kaart -->
@@ -220,10 +221,20 @@
 @section Scripts {
     <script src="~/lib/flatpickr/dist/flatpickr.min.js"></script>
     <script src="~/lib/flatpickr/dist/l10n/nl.js"></script>
+    <script src="~/lib/tom-select/dist/js/tom-select.complete.min.js"></script>
     <script>
         // filters
         const dateOptions = { locale: 'nl', dateFormat: 'Y-m-d', altInput: true, altFormat: 'j F Y' };
-
+        
+        // gebiedsnaam doorzoekbaar op elk deel van de naam, in hetzelfde veld. maxOptions null zodat de hele lijst zichtbaar blijft
+        new TomSelect('#Filter_RegionName', {
+            maxOptions: null,
+            allowEmptyOption: true,
+            placeholder: 'Zoek een gebied…',
+            refreshThrottle: 0,
+            onDropdownClose: function () { this.blur(); }
+        });
+        
         const toPicker = flatpickr('#toDate', Object.assign({}, dateOptions, {
             minDate: '@Model.MinDate.ToString("yyyy-MM-dd")', maxDate: '@Model.MaxDate.ToString("yyyy-MM-dd")'
         }));
