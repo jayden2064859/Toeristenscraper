@@ -14,7 +14,7 @@ namespace Toeristenscraper.Scraper.Parsing.Airbnb
 
         // regex gebruiken om registratienummers en kvknummers uit een html string te parsen
         private static readonly Regex RegistrationRegex = new Regex(@"<b>\s*(Registratiegegevens|Registratienummer|Licentienummer)\s*</b>\s*<br\s*/?>\s*([^<]+)", RegexOptions.IgnoreCase);
-        private static readonly Regex KvkRegex = new Regex(@"(Bedrijfsregistratienummer|KVK-nummer|Nummer handelsregister)\s*:\s*(\d{8})", RegexOptions.IgnoreCase);
+        private static readonly Regex KvkRegex = new Regex(@"(Bedrijfsregistratienummer|KVK-nummer|Nummer handelsregister)\s*:\s*(\d{8})(?!\d)", RegexOptions.IgnoreCase);
 
 
 
