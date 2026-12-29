@@ -43,5 +43,11 @@ namespace Toeristenscraper.Scraper.Transport
             }
 
         }
+
+        // zet de vorige hash terug als de vernieuwde hash niet werkt met de requesttemplate, zodat een volgende run opnieuw vernieuwt en dan weer direct stopt
+        public void Restore(string previousHash)
+        {
+            Hash = previousHash;
+        }
     }
 }

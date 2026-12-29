@@ -4,6 +4,7 @@ using System.Net;
 using System.Text;
 using System.Text.Json;
 using Toeristenscraper.Scraper.Configuration;
+using Toeristenscraper.Scraper.Exceptions;
 using Toeristenscraper.Scraper.Transport;
 
 namespace Toeristenscraper.Scraper.SourceAbstraction.Airbnb.HttpServices
@@ -45,8 +46,20 @@ namespace Toeristenscraper.Scraper.SourceAbstraction.Airbnb.HttpServices
                 string errorBody = await response.Content.ReadAsStringAsync(ct);
                 if (errorBody.Contains("persisted_query_not_found") || errorBody.Contains("PersistedQueryNotFound"))
                 {
+                    string previousHash = hashProvider.Hash;
                     await hashProvider.RefreshAsync(sourceId);
-                    return await GetPageAsync(sourceId, checkIn, checkOut, ct);
+                    try
+                    {
+                        // request één keer herhalen met de nieuwe hash
+                        return await GetPageAsync(sourceId, checkIn, checkOut, ct);
+                    }
+                    catch (GraphQLErrorException)
+                    {
+                        // de website gebruikt een nieuwere versie van de query met andere variabelen dan de template. alleen het handmatig bijwerken van de template en de parser helpt dan
+                        string newHash = hashProvider.Hash;
+                        hashProvider.Restore(previousHash);
+                        throw new OutdatedHashException("StaysPdpSections: refreshed hash " + newHash + " does not work with the request template (GraphQL error), template and parser need to be updated manually");
+                    }
                 }
             }
 
