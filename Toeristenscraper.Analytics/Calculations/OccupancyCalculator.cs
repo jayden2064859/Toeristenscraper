@@ -65,14 +65,28 @@ namespace Toeristenscraper.Analytics.Calculations
         // seizoenspatronen: per maand de gemiddelde bezettingsgraad, elke accommodatie telt per maand één keer
         public static List<MonthOccupancyDTO> CalculatePerMonth(List<AccommodationDayCountDTO> dayCounts)
         {
-            List<MonthOccupancyDTO> results = dayCounts
+            // eerst per accommodatie per maand optellen, zodat een accommodatie met versies in verschillende gebieden in één maand maar één keer telt
+            List<AccommodationDayCountDTO> perAccommodation = dayCounts
+                .GroupBy(r => new { r.PlatformId, r.SourceId, r.Year, r.Month })
+                .Select(g => new AccommodationDayCountDTO
+                {
+                    PlatformId = g.Key.PlatformId,
+                    SourceId = g.Key.SourceId,
+                    Year = g.Key.Year,
+                    Month = g.Key.Month,
+                    ObservedDays = g.Sum(r => r.ObservedDays),
+                    OccupiedDays = g.Sum(r => r.OccupiedDays)
+                })
+                .ToList();
+
+            List<MonthOccupancyDTO> results = perAccommodation
                 .GroupBy(r => new { r.Year, r.Month })
                 .Select(g => new MonthOccupancyDTO
                 {
                     Year = g.Key.Year,
                     Month = g.Key.Month,
                     AccommodationCount = g.Count(),
-                    OccupiedDays = g.Sum(r => r.OccupiedDays), 
+                    OccupiedDays = g.Sum(r => r.OccupiedDays),
                     OccupancyRate = g.Average(r => GetOccupancy(r))
                 })
                 .OrderBy(m => m.Year)

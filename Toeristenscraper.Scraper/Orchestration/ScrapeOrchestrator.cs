@@ -132,73 +132,83 @@ namespace Toeristenscraper.Scraper.Orchestration
                 CooldownTracker cooldown = new CooldownTracker(options.Value.Resilience, platformStats, logger);
 
                 // detailoperaties per listing: een mislukte listing wordt overgeslagen, zodat de rest van de run doorgaat 
-                foreach (DiscoveredAccommodation listing in deduplicatedList)
+                try
                 {
-                    // al gescrapete listings overslaan vóór de controle op Nederlandse listings, zodat er geen requests naar het platform worden gestuurd voor listings die al eerder vandaag zijn opgeslagen
-                    if (alreadyScrapedToday.Contains(listing.SourceId))
+
+                    foreach (DiscoveredAccommodation listing in deduplicatedList)
                     {
-                        platformStats.SkippedAlreadyScrapedCount += 1;
-                        continue;
-                    }
-                    // alleen listings in Nederland verwerken: Booking.com bevat per listing een landcode waarop gecontroleerd kan worden
-                    if (listing.CountryCode != null)
-                    {
-                        if (!string.Equals(listing.CountryCode, "nl", StringComparison.OrdinalIgnoreCase))
+                        // al gescrapete listings overslaan vóór de controle op Nederlandse listings, zodat er geen requests naar het platform worden gestuurd voor listings die al eerder vandaag zijn opgeslagen
+                        if (alreadyScrapedToday.Contains(listing.SourceId))
                         {
-                            platformStats.ForeignListingsCount += 1;
+                            platformStats.SkippedAlreadyScrapedCount += 1;
                             continue;
                         }
-                    }
-                    // airbnb wordt handmatig gecontroleerd waarbij de coordinaten opgezocht worden in de localityboundary referentietabel 
-                    else
-                    {
-                        bool isDutchListing = await regionDbService.IsDutchListingAsync(listing.Latitude, listing.Longitude, ct);
-                        if (!isDutchListing)
+                        // alleen listings in Nederland verwerken: Booking.com bevat per listing een landcode waarop gecontroleerd kan worden
+                        if (listing.CountryCode != null)
                         {
-                            platformStats.ForeignListingsCount += 1;
-                            continue;
+                            if (!string.Equals(listing.CountryCode, "nl", StringComparison.OrdinalIgnoreCase))
+                            {
+                                platformStats.ForeignListingsCount += 1;
+                                continue;
+                            }
                         }
-                    }
-                    try
-                    {
-                        // beschikbaarheid van de listing ophalen 
-                        IReadOnlyList<Availability> availabilityDays = await source.GetAvailabilityAsync(listing, ct);
+                        // airbnb wordt handmatig gecontroleerd waarbij de coordinaten opgezocht worden in de localityboundary referentietabel 
+                        else
+                        {
+                            bool isDutchListing = await regionDbService.IsDutchListingAsync(listing.Latitude, listing.Longitude, ct);
+                            if (!isDutchListing)
+                            {
+                                platformStats.ForeignListingsCount += 1;
+                                continue;
+                            }
+                        }
+                        try
+                        {
+                            // beschikbaarheid van de listing ophalen 
+                            IReadOnlyList<Availability> availabilityDays = await source.GetAvailabilityAsync(listing, ct);
 
-                        // detailoperaties van de listing uitvoeren om het datamodel te vullen per listing
-                        AccommodationDetails details = await source.GetDetailsAsync(listing, availabilityDays, ct);
+                            // detailoperaties van de listing uitvoeren om het datamodel te vullen per listing
+                            AccommodationDetails details = await source.GetDetailsAsync(listing, availabilityDays, ct);
 
-                        // alle gescrapete fields controleren of ze nog werken naar behoren
-                        platformStats.CountRetrievedFields(listing, details, availabilityDays);
-                        
-                        // alle requests voor deze listing zijn gelukt. tellers voor de foutafhandeling resetten
-                        cooldown.ResetCounters();
+                            // alle gescrapete fields controleren of ze nog werken naar behoren
+                            platformStats.CountRetrievedFields(listing, details, availabilityDays);
 
-                        batch.Add(new ScrapedAccommodation { Accommodation = listing, Availability = availabilityDays, Details = details });
+                            // alle requests voor deze listing zijn gelukt. tellers voor de foutafhandeling resetten
+                            cooldown.ResetCounters();
 
-                        if (batch.Count == WriteToDb.BatchSize)
+                            batch.Add(new ScrapedAccommodation { Accommodation = listing, Availability = availabilityDays, Details = details });
+
+                            if (batch.Count == WriteToDb.BatchSize)
+                            {
+                                platformStats.FailedListingsCount += await dbWriter.SaveBatchAsync(source.PlatformId, source.PlatformName, scrapingDate, batch, platformStats, ct);
+                            }
+                        }
+                        catch (Exception ex)
                         {
-                            platformStats.FailedListingsCount += await dbWriter.SaveBatchAsync(source.PlatformId, source.PlatformName, scrapingDate, batch, platformStats, ct);
+                            if (ScrapeErrorClassifier.StopsPlatform(ex)) // bevat alle verwachte fouten waarbij een platform-run bewust gestopt moet worden 
+                            {
+                                throw;
+                            }
+                            if (ScrapeErrorClassifier.IsExpectedListingError(ex)) // bevat een lijst van alle verwachte fouten waarbij geen stacktrace nodig is
+                            {
+                                logger.LogWarning("Listing {SourceId} on {Platform} skipped: {Error}", listing.SourceId, source.PlatformName, ex.Message);
+                            }
+                            else // onverwachte fouten waarbij de stacktrace handig is
+                            {
+                                logger.LogWarning(ex, "Listing {SourceId} on {Platform} skipped (unexpected error)", listing.SourceId, source.PlatformName);
+                            }
+                            platformStats.FailedListingsCount += 1;
+
+                            // mislukte listing registreren (na MaxConsecutiveFailures volgt een cooldown, en na MaxCooldowns stopt een platform-run)
+                            await cooldown.RegisterFailureAsync(ct);
                         }
                     }
-                    catch (Exception ex)
-                    {
-                        if (ScrapeErrorClassifier.StopsPlatform(ex)) // bevat alle verwachte fouten waarbij een platform-run bewust gestopt moet worden 
-                        {
-                            throw; 
-                        }
-                        if (ScrapeErrorClassifier.IsExpectedListingError(ex)) // bevat een lijst van alle verwachte fouten waarbij geen stacktrace nodig is
-                        {
-                            logger.LogWarning("Listing {SourceId} on {Platform} skipped: {Error}", listing.SourceId, source.PlatformName, ex.Message);
-                        }
-                        else // onverwachte fouten waarbij de stacktrace handig is
-                        {
-                            logger.LogWarning(ex, "Listing {SourceId} on {Platform} skipped (unexpected error)", listing.SourceId, source.PlatformName);
-                        }
-                        platformStats.FailedListingsCount += 1;
-                        
-                        // mislukte listing registreren (na MaxConsecutiveFailures volgt een cooldown, en na MaxCooldowns stopt een platform-run)
-                        await cooldown.RegisterFailureAsync(ct);
-                    }
+                }
+                catch (Exception)
+                {
+                    // het platform stopt: eerst de listings opslaan die vóór de stop gelukt zijn, daarna gaat de fout door naar de catch hieronder voor de stopreden en de logging
+                    await SaveBatchBeforeStopAsync(dbWriter, source, scrapingDate, batch, platformStats, ct);
+                    throw;
                 }
                 // laatste batch wegschrijven. het return type van SaveBatchAsync is het aantal gefaalde listings voor het platform waarvoor weggeschreven wordt
                 platformStats.FailedListingsCount += await dbWriter.SaveBatchAsync(source.PlatformId, source.PlatformName, scrapingDate, batch, platformStats, ct);
@@ -229,6 +239,20 @@ namespace Toeristenscraper.Scraper.Orchestration
             platformStats.CheckFieldFillRates(logger, source.MonitoredFields);
             platformStats.LogSummary(logger, scrapingDate);
 
+        }
+
+        // slaat bij een platformstop de listings op die al gelukt waren. lukt dat niet (bijv. database onbereikbaar), dan wordt dat gelogd en blijft de oorspronkelijke stopreden staan
+        private async Task SaveBatchBeforeStopAsync(WriteToDb dbWriter, IAccommodationSource source, DateOnly scrapingDate, List<ScrapedAccommodation> batch, PlatformRunStats platformStats, CancellationToken ct)
+        {
+            try
+            {
+                platformStats.FailedListingsCount += await dbWriter.SaveBatchAsync(source.PlatformId, source.PlatformName, scrapingDate, batch, platformStats, ct);
+            }
+            catch (Exception ex)
+            {
+                platformStats.FailedListingsCount += batch.Count;
+                logger.LogError("{Platform}: {Count} listings from before the stop not saved: {Error}", source.PlatformName, batch.Count, ex.Message);
+            }
         }
     }
 }

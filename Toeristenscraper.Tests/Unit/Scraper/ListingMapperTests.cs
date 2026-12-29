@@ -1,11 +1,8 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Text;
-using Toeristenscraper.Data.Entities;
+﻿using Toeristenscraper.Data.Entities;
 using Toeristenscraper.Scraper.Storage;
 using NetTopologySuite.Geometries;
 
-namespace Toeristenscraper.Tests.Scraper
+namespace Toeristenscraper.Tests.Unit.Scraper
 {
     public class ListingMapperTests
     {
@@ -37,7 +34,7 @@ namespace Toeristenscraper.Tests.Scraper
             return newListing;
         }
 
-        // UT-07: "Alleen een andere scrapedatum geeft geen nieuwe versie" 
+        // UT-07: "Alleen een andere scrapedatum levert geen nieuwe versie op" 
         [Fact]
         [Trait("Testcase", "UT-07")]
         public void UT07_DifferentScrapingDate_DoesNotTreatListingAsChanged()
@@ -56,7 +53,7 @@ namespace Toeristenscraper.Tests.Scraper
 
         }
 
-        // UT-07: "Inhoudelijke wijziging geeft een nieuwe versie"
+        // UT-07: "Bij een wijziging in een van de inhoudelijke velden, of een andere vestiging, komt er een nieuwe versie"
         // een andere titel geeft een nieuwe versie
         [Fact]
         [Trait("Testcase", "UT-07")]

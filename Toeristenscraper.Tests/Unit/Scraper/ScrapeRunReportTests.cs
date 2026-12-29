@@ -1,6 +1,6 @@
 ﻿using Toeristenscraper.Scraper.Reporting;
 
-namespace Toeristenscraper.Tests.Scraper
+namespace Toeristenscraper.Tests.Unit.Scraper
 {
     public class ScrapeRunReportTests
     {
@@ -82,7 +82,7 @@ namespace Toeristenscraper.Tests.Scraper
             Assert.Equal("PartiallyFailed", status); // de status moet PartiallyFailed zijn wanneer er een volledige tegel mislukt is tijdens het scrapen
         }
 
-        // één van de twee platforms is gestopt, het andere is gezond
+        // één tegel op de maximale diepte bij één platform, dus een deel van het gebied is niet volledig doorzocht
         [Fact]
         [Trait("Testcase", "UT-09")]
         public void UT09_1TileAtMaxDepth_ReturnsStatusPartiallyFailed()
@@ -100,10 +100,10 @@ namespace Toeristenscraper.Tests.Scraper
             Assert.Equal("PartiallyFailed", status); // de status moet PartiallyFailed zijn waneer een tegel MaxDepth bereikt heeft
         }
 
-        // alle 100 listings van één platform mislukt zonder dat het platform stopt, de andere kant van de grens uit test 2
+        // één van de twee platforms is gestopt
         [Fact]
         [Trait("Testcase", "UT-09")]
-        public void UT09_OneOutOfTwoStoppedPlatform_ReturnsStatusPartiallyFailed()
+        public void UT09_OneOutOfTwoStoppedPlatforms_ReturnsStatusPartiallyFailed()
         {
             // arrange
             PlatformRunStats platformAStats = CreatePlatformStats();
@@ -117,7 +117,7 @@ namespace Toeristenscraper.Tests.Scraper
             Assert.Equal("PartiallyFailed", status); // de status moet PartiallyFailed zijn wanneer 1 van de 2 platforms volledig gestopt is
         }
 
-        // beide platforms zijn gestopt
+        // alle 100 listings van één platform mislukt zonder dat het platform stopt, de andere kant van de grens uit test 2
         [Fact]
         [Trait("Testcase", "UT-09")]
         public void UT09_OneOutOfTwoPlatformsWithAllListingsFailed_ReturnsStatusPartiallyFailed()
@@ -135,10 +135,10 @@ namespace Toeristenscraper.Tests.Scraper
             Assert.Equal("PartiallyFailed", status); // status moet PartiallyFailed zijn wanneer alle listings voor 1 van de 2 platforms mislukt zijn
         }
 
+        // beide platforms zijn gestopt
         [Fact]
-        // A is gestopt en B heeft door een mislukte tegel niets gevonden, dus beide mislukt en Failed
         [Trait("Testcase", "UT-09")]
-        public void UT09_TwoOutOfTwoStoppedPlatform_ReturnsStatusFailed()
+        public void UT09_TwoOutOfTwoStoppedPlatforms_ReturnsStatusFailed()
         {
             // arrange
             PlatformRunStats platformAStats = CreatePlatformStats();
@@ -155,8 +155,8 @@ namespace Toeristenscraper.Tests.Scraper
             Assert.Equal("Failed", status); // de status moet Failed zijn wanneer 2 van de 2 platforms volledig gestopt is
         }
 
+        // A is gestopt en B heeft door een mislukte tegel niets gevonden, dus beide mislukt en Failed
         [Fact]
-        // A is gestopt en bij B zijn alle listings mislukt, dus beide mislukt en Failed
         [Trait("Testcase", "UT-09")]
         public void UT09_TwoOutOfTwoFailedOrStoppedPlatforms_ReturnsStatusFailed()
         {
@@ -177,6 +177,7 @@ namespace Toeristenscraper.Tests.Scraper
             Assert.Equal("Failed", status); 
         }
 
+        // A is gestopt en bij B zijn alle listings mislukt, dus beide mislukt en Failed
         [Fact]
         [Trait("Testcase", "UT-09")]
         public void UT09_OneStoppedPlatform_OnePlatformWithAllListingsFailed_ReturnsStatusFailed()

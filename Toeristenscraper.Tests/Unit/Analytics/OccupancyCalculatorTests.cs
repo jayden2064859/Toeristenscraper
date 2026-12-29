@@ -2,7 +2,7 @@
 using Toeristenscraper.Analytics.Calculations;
 using Toeristenscraper.Analytics.DTOs;
 
-namespace Toeristenscraper.Tests.Analytics
+namespace Toeristenscraper.Tests.Unit.Analytics
 {
     public class OccupancyCalculatorTests
     {
@@ -29,7 +29,7 @@ namespace Toeristenscraper.Tests.Analytics
             return row;
         }
 
-        // bezettingsgraad is het gemiddelde per accommodatie, niet over alle nachten samen
+        // UT-01: "De bezettingsgraad is het gemiddelde per accommodatie."
         [Fact]
         [Trait("Testcase", "UT-01")]
         public void UT01_CalculateTotal_AveragesPerAccommodation()
@@ -50,7 +50,7 @@ namespace Toeristenscraper.Tests.Analytics
             Assert.Equal(1, result.OccupiedDays);
         }
 
-        // een accommodatie met meerdere maanden telt één keer (alle nachten samen) mee voor de bezettingsgraad
+        // UT-01: "Een accommodatie telt één keer mee, ook als het over meerdere maanden loopt of de hele periode bezet is."
         [Fact]
         [Trait("Testcase", "UT-01")]
         public void UT01_CalculateTotal_CountsAccommodationOnceOverMultipleMonths()
@@ -89,7 +89,30 @@ namespace Toeristenscraper.Tests.Analytics
             Assert.Equal(2, result.AccommodationCount);
         }
 
-        // hetzelfde bron-id op twee platforms zijn twee verschillende accommodaties (BR-09)
+        // de bezettingsgraad per accommodatie voor de bolletjes op de kaart: één rij per accommodatie, met alle maanden samen
+        [Fact]
+        [Trait("Testcase", "UT-01")]
+        public void UT01_CalculateOccupancyPerAccommodation_OneRowPerAccommodation()
+        {
+            // arrange
+            List<AccommodationDayCountDTO> dayCounts = new List<AccommodationDayCountDTO>();
+            dayCounts.Add(CreateRow(1, "A", 11, 10, 2));
+            dayCounts.Add(CreateRow(1, "A", 12, 20, 10));
+            dayCounts.Add(CreateRow(2, "A", 12, 10, 10)); // hetzelfde bron-id op een ander platform, de hele periode bezet
+
+            // act
+            List<AccommodationOccupancyDTO> result = OccupancyCalculator.CalculateOccupancyPerAccommodation(dayCounts);
+
+            // assert
+            Assert.Equal(2, result.Count);
+            AccommodationOccupancyDTO platform1 = result.Single(r => r.PlatformId == 1);
+            AccommodationOccupancyDTO platform2 = result.Single(r => r.PlatformId == 2);
+            Assert.Equal(0.4m, platform1.OccupancyRate); // 12 van 30 nachten
+            Assert.Equal(12, platform1.OccupiedDays);
+            Assert.Equal(1m, platform2.OccupancyRate);
+        }
+
+        // UT-01: "Hetzelfde bron-id op twee platforms telt als twee accommodaties."
         [Fact]
         [Trait("Testcase", "UT-01")]
         public void UT01_CalculateTotal_SameSourceIdOnTwoPlatformsCountsTwice()
@@ -106,7 +129,7 @@ namespace Toeristenscraper.Tests.Analytics
             Assert.Equal(2, result.AccommodationCount); // niet samengevoegd tot 1 accommodatie
         }
 
-        // zonder accommodaties is de bezettingsgraad leeg en volgt er geen fout
+        // UT-01: "Zonder accommodaties is de uitkomst leeg, zonder fout."
         [Fact]
         [Trait("Testcase", "UT-01")]
         public void UT01_CalculateTotal_EmptyInput_ReturnsEmptyRate()
@@ -123,7 +146,7 @@ namespace Toeristenscraper.Tests.Analytics
             Assert.Equal(0, result.OccupiedDays);
         }
 
-        // elk gebied krijgt een eigen rij met het eigen aantal accommodaties en het gemiddelde per accommodatie
+        // UT-02: "Elk gebied krijgt een eigen rij met het juiste aantal en de juiste bezettingsgraad."
         [Fact]
         [Trait("Testcase", "UT-02")]
         public void UT02_CalculatePerRegion_GroupsPerMunicipality()
@@ -149,26 +172,6 @@ namespace Toeristenscraper.Tests.Analytics
             Assert.Equal(expectedVenlo, venlo.OccupancyRate);
         }
 
-        // gelijknamige woonplaatsen in verschillende gemeenten blijven aparte rijen
-        [Fact]
-        [Trait("Testcase", "UT-02")]
-        public void UT02_CalculatePerRegion_KeepsSameCityNamesInDifferentMunicipalitiesApart()
-        {
-            // arrange
-            List<AccommodationDayCountDTO> dayCounts = new List<AccommodationDayCountDTO>();
-            dayCounts.Add(CreateRegionRow("A", "Oosterend", "Texel", 10, 2));
-            dayCounts.Add(CreateRegionRow("B", "Oosterend", "Terschelling", 10, 8));
-
-            // act
-            List<RegionOccupancyDTO> result = OccupancyCalculator.CalculatePerRegion(dayCounts, RegionLevel.City);
-
-            // assert
-            Assert.Equal(2, result.Count); // niet samengevoegd tot 1 rij Oosterend
-            Assert.Contains(result, r => r.RegionName == "Oosterend" && r.Municipality == "Texel");
-            Assert.Contains(result, r => r.RegionName == "Oosterend" && r.Municipality == "Terschelling");
-        }
-
-        // bij opdelen per provincie vallen gemeenten in dezelfde provincie samen in één rij
         [Fact]
         [Trait("Testcase", "UT-02")]
         public void UT02_CalculatePerRegion_GroupsPerProvince()
@@ -189,7 +192,26 @@ namespace Toeristenscraper.Tests.Analytics
             Assert.Equal(expectedRate, result[0].OccupancyRate);
         }
 
-        // een accommodatie zonder gebied komt in de rij Onbekend
+        // UT-02: "Gelijknamige woonplaatsen in verschillende gemeenten staan apart."
+        [Fact]
+        [Trait("Testcase", "UT-02")]
+        public void UT02_CalculatePerRegion_KeepsSameCityNamesInDifferentMunicipalitiesApart()
+        {
+            // arrange
+            List<AccommodationDayCountDTO> dayCounts = new List<AccommodationDayCountDTO>();
+            dayCounts.Add(CreateRegionRow("A", "Oosterend", "Texel", 10, 2));
+            dayCounts.Add(CreateRegionRow("B", "Oosterend", "Terschelling", 10, 8));
+
+            // act
+            List<RegionOccupancyDTO> result = OccupancyCalculator.CalculatePerRegion(dayCounts, RegionLevel.City);
+
+            // assert
+            Assert.Equal(2, result.Count); // niet samengevoegd tot 1 rij Oosterend
+            Assert.Contains(result, r => r.RegionName == "Oosterend" && r.Municipality == "Texel");
+            Assert.Contains(result, r => r.RegionName == "Oosterend" && r.Municipality == "Terschelling");
+        }
+
+        // UT-02: "Accommodaties zonder gebied staan onder 'Onbekend'"
         [Fact]
         [Trait("Testcase", "UT-02")]
         public void UT02_CalculatePerRegion_AccommodationWithoutRegionIsUnknown()
@@ -206,7 +228,7 @@ namespace Toeristenscraper.Tests.Analytics
             Assert.Equal("Onbekend", result[0].RegionName);
         }
 
-        // elke maand krijgt een eigen rij met het eigen aantal accommodaties en het gemiddelde per accommodatie
+        // UT-03: "Elke maand krijgt een eigen rij met het juiste aantal en de juiste bezettingsgraad, op volgorde"
         [Fact]
         [Trait("Testcase", "UT-03")]
         public void UT03_CalculatePerMonth_AveragesPerMonth()
@@ -252,6 +274,25 @@ namespace Toeristenscraper.Tests.Analytics
             Assert.Equal(12, result[0].Month);
             Assert.Equal(2027, result[1].Year);
             Assert.Equal(1, result[1].Month);
+        }
+
+        // een accommodatie met twee versies in verschillende woonplaatsen in dezelfde maand telt in die maand één keer
+        [Fact]
+        [Trait("Testcase", "UT-03")]
+        public void UT03_CalculatePerMonth_AccommodationInTwoCitiesCountsOnce()
+        {
+            // arrange
+            List<AccommodationDayCountDTO> dayCounts = new List<AccommodationDayCountDTO>();
+            dayCounts.Add(CreateRegionRow("A", "Oosterend", "Texel", 5, 0));  // december, eerste versie
+            dayCounts.Add(CreateRegionRow("A", "Den Burg", "Texel", 15, 15)); // december, nieuwe versie met andere coördinaten
+
+            // act
+            List<MonthOccupancyDTO> result = OccupancyCalculator.CalculatePerMonth(dayCounts);
+
+            // assert
+            Assert.Single(result);
+            Assert.Equal(1, result[0].AccommodationCount);
+            Assert.Equal(0.75m, result[0].OccupancyRate); // 15 van 20 nachten
         }
     }
 }

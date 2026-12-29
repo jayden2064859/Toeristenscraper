@@ -4,12 +4,13 @@ using System.Net;
 using System.Net.Sockets;
 using Toeristenscraper.Scraper.Exceptions;
 using Toeristenscraper.Scraper.Orchestration;
+using Polly.Timeout;
 
-namespace Toeristenscraper.Tests.Scraper
+namespace Toeristenscraper.Tests.Unit.Scraper
 {
     public class ScrapeErrorClassifierTests
     {
-        // een serverfout bij één listing slaat alleen die listing over
+        // UT-04: "Een fout bij één listing (zoals statuscode 500) slaat alleen die listing over."
         [Fact]
         [Trait("Testcase", "UT-04")]
         public void UT04_ServerError_SkipsOnlyListing()
@@ -22,7 +23,6 @@ namespace Toeristenscraper.Tests.Scraper
             Assert.True(ScrapeErrorClassifier.IsExpectedListingError(error));
         }
 
-        // een GraphQL-fout bij één listing slaat alleen die listing over
         [Fact]
         [Trait("Testcase", "UT-04")]
         public void UT04_GraphQLError_SkipsOnlyListing()
@@ -35,6 +35,21 @@ namespace Toeristenscraper.Tests.Scraper
             Assert.True(ScrapeErrorClassifier.IsExpectedListingError(error));
         }
 
+        // een onverwachte fout slaat de listing over, maar telt niet als verwachte fout (dus loggen met stacktrace)
+        [Fact]
+        [Trait("Testcase", "UT-04")]
+        public void UT04_UnexpectedError_SkipsListingWithStackTrace()
+        {
+            // arrange
+            InvalidOperationException error = new InvalidOperationException("unexpected");
+
+            // act en assert
+            Assert.False(ScrapeErrorClassifier.StopsPlatform(error));
+            Assert.False(ScrapeErrorClassifier.IsExpectedListingError(error));
+        }
+
+
+        // UT-04: "Een fout die het platform raakt (zoals 404, blokkade of database onbereikbaar) stopt het platform"
         // een 404 betekent dat de operatie niet meer bestaat, dus het platform stopt
         [Fact]
         [Trait("Testcase", "UT-04")]
@@ -108,17 +123,44 @@ namespace Toeristenscraper.Tests.Scraper
             Assert.True(ScrapeErrorClassifier.StopsPlatform(error));
         }
 
-        // een onverwachte fout slaat de listing over, maar telt niet als verwachte fout (dus loggen met stacktrace)
-        [Fact]
+        // een 429 na de nieuwe poging en andere 4xx-statuscodes slaan alleen de listing over
+        [Theory]
         [Trait("Testcase", "UT-04")]
-        public void UT04_UnexpectedError_SkipsListingWithStackTrace()
+        [InlineData(HttpStatusCode.TooManyRequests)] // 429
+        [InlineData(HttpStatusCode.BadRequest)]      // 400
+        [InlineData(HttpStatusCode.Forbidden)]       // 403
+        public void UT04_OtherHttpError_SkipsOnlyListing(HttpStatusCode statusCode)
         {
             // arrange
-            InvalidOperationException error = new InvalidOperationException("unexpected");
+            HttpRequestException error = new HttpRequestException("http error", null, statusCode);
 
             // act en assert
             Assert.False(ScrapeErrorClassifier.StopsPlatform(error));
-            Assert.False(ScrapeErrorClassifier.IsExpectedListingError(error));
+            Assert.True(ScrapeErrorClassifier.IsExpectedListingError(error));
+        }
+
+        // een time-out na alle pogingen slaat alleen de listing over
+        [Fact]
+        [Trait("Testcase", "UT-04")]
+        public void UT04_Timeout_SkipsOnlyListing()
+        {
+            // arrange
+            TimeoutRejectedException error = new TimeoutRejectedException();
+
+            // act en assert
+            Assert.False(ScrapeErrorClassifier.StopsPlatform(error));
+        }
+
+        // alleen een onbereikbare database stopt het platform, een andere databasefout (een dubbele sleutel) niet
+        [Fact]
+        [Trait("Testcase", "UT-04")]
+        public void UT04_OtherDatabaseError_DoesNotStopPlatform()
+        {
+            // arrange
+            PostgresException error = new PostgresException("duplicate key value violates unique constraint", "ERROR", "ERROR", "23505");
+
+            // act en assert
+            Assert.False(ScrapeErrorClassifier.StopsPlatform(error));
         }
     }
 }

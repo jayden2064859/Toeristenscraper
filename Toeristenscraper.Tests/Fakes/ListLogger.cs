@@ -11,8 +11,11 @@ namespace Toeristenscraper.Tests.Fakes
         // slaat het niveau en de volledig ingevulde tekst van de logregel op
         public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
         {
-            Levels.Add(logLevel);
-            Messages.Add(formatter(state, exception));
+            lock (Messages) // bij een run loggen twee platforms tegelijk
+            {
+                Levels.Add(logLevel);
+                Messages.Add(formatter(state, exception));
+            }
         }
 
         // alle niveaus worden gelogd
@@ -26,5 +29,10 @@ namespace Toeristenscraper.Tests.Fakes
         {
             return null;
         }
+    }
+
+    // dezelfde logger voor klassen die een ILogger<T> verwachten, zoals de orchestrator
+    public class ListLogger<T> : ListLogger, ILogger<T>
+    {
     }
 }

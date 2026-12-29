@@ -3,7 +3,7 @@ using Toeristenscraper.Scraper.Exceptions;
 using Toeristenscraper.Scraper.Models;
 using Toeristenscraper.Scraper.Parsing.Airbnb;
 
-namespace Toeristenscraper.Tests.Parsing
+namespace Toeristenscraper.Tests.Unit.Parsing
 {
     public class PdpAvailabilityCalendarParserTests
     {

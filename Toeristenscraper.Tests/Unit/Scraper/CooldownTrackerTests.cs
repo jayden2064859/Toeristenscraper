@@ -4,14 +4,14 @@ using Toeristenscraper.Scraper.Exceptions;
 using Toeristenscraper.Scraper.Orchestration;
 using Toeristenscraper.Scraper.Reporting;
 
-namespace Toeristenscraper.Tests.Scraper
+namespace Toeristenscraper.Tests.Unit.Scraper
 {
     public class CooldownTrackerTests
     {
         // maakt een tracker met dezelfde grenzen als in appsettings (3 listings, 3 cooldowns), maar zonder wachttijd
         private static CooldownTracker CreateTracker(PlatformRunStats stats)
         {
-            var options = new ResilienceOptions();
+            ResilienceOptions options = new ResilienceOptions();
             
             options.MaxConsecutiveFailures = 3;
             options.MaxCooldowns = 3;
@@ -28,6 +28,7 @@ namespace Toeristenscraper.Tests.Scraper
             }
         }
 
+        // UT-05: "Pas na 3 mislukte listings achter elkaar volgt een cooldown."
         // 2 mislukte listings achter elkaar is net onder de grens, dus geen cooldown
         [Fact]
         [Trait("Testcase", "UT-05")]
@@ -60,10 +61,10 @@ namespace Toeristenscraper.Tests.Scraper
             Assert.Equal(1, stats.CooldownCount); // na 3 mislukte listings moet een cooldown getriggered worden
         }
 
-        // een gelukte listing tussen mislukte listings reset de teller
+        // UT-05: "Een gelukte listing zet de teller terug."
         [Fact]
         [Trait("Testcase", "UT-05")]
-        public async Task UT05_SuccesfulListingResetsFailedListingsCount()
+        public async Task UT05_SuccessfulListingResetsFailedListingsCount()
         {
             // arrange
             PlatformRunStats stats = new PlatformRunStats();
@@ -82,6 +83,7 @@ namespace Toeristenscraper.Tests.Scraper
             Assert.Equal(0, stats.CooldownCount); 
         }
 
+        // platform wordt niet gestopt wanneer er tussendoor een ResetCounters() aangeroepen is
         [Fact]
         [Trait("Testcase", "UT-05")]
         public async Task UT05_ResetCounterPreventsPlatformStopping()
@@ -101,6 +103,7 @@ namespace Toeristenscraper.Tests.Scraper
 
         }
 
+        // UT-05: "Na 3 cooldowns zonder succes stopt het platform"
         [Fact]
         [Trait("Testcase", "UT-05")]
         public async Task UT05_11FailedListings_DoesNotTriggerMaxConsecutiveFailures()
@@ -117,6 +120,7 @@ namespace Toeristenscraper.Tests.Scraper
 
         }
 
+        // 12 mislukte listings achter elkaar is de trigger voor de MaxConsecutiveFailures exception
         [Fact]
         [Trait("Testcase", "UT-05")]
         public async Task UT05_12FailedListings_TriggersMaxConsecutiveFailures()

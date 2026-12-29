@@ -1,8 +1,9 @@
 ﻿using System.Globalization;
+using Toeristenscraper.Scraper.Exceptions;
 using Toeristenscraper.Scraper.Models;
 using Toeristenscraper.Scraper.Parsing.Booking;
 
-namespace Toeristenscraper.Tests.Parsing
+namespace Toeristenscraper.Tests.Unit.Parsing
 {
     public class HTMLParserTests
     {
@@ -85,6 +86,20 @@ namespace Toeristenscraper.Tests.Parsing
             string html = LoadHtml().Replace(EmptyLicenseNumbers, "\"numbers\":[\"" + registrationNumber + "\"]");
             return ParseHtml(html);
         }
+
+        // UT-04: "Een fout die het platform raakt (zoals 404, blokkade of database onbereikbaar) stopt het platform"
+        // een pagina waarop Booking.com de request als robot ziet, geeft een blokkade die het platform stopt (zie ScrapeErrorClassifierTests)
+        [Fact]
+        [Trait("Testcase", "UT-04")]
+        public void UT04_Booking_RobotPage_ThrowsBlocked()
+        {
+            // arrange
+            string html = LoadHtml().Replace("\\\"isRobot\\\":false", "\\\"isRobot\\\":true");
+
+            // act en assert
+            Assert.Throws<BlockedException>(() => ParseHtml(html));
+        }
+
 
         // UT-11: "Alleen een KVK-nummer van precies 8 cijfers wordt opgeslagen."
         // de echte pagina heeft geen KVK- en geen registratienummer, dus beide blijven leeg

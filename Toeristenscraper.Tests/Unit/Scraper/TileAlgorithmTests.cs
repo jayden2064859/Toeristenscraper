@@ -6,7 +6,7 @@ using Toeristenscraper.Scraper.Discovery;
 using Toeristenscraper.Scraper.Models;
 using Toeristenscraper.Tests.Fakes;
 
-namespace Toeristenscraper.Tests.Scraper
+namespace Toeristenscraper.Tests.Unit.Scraper
 {
     public class TileAlgorithmTests
     {
@@ -96,7 +96,7 @@ namespace Toeristenscraper.Tests.Scraper
             Assert.Empty(maxDepthTiles);
         }
 
-        // op de maximale diepte wordt niet verder gesplitst, de resultaten tellen mee en de tegel wordt als onvolledig gemeld
+        // UT-06: "Op de maximale diepte wordt niet verder gesplitst en wordt de tegel als onvolledig gemeld."
         [Fact]
         [Trait("Testcase", "UT-06")]
         public async Task UT06_MaxDepthReached_DoesNotSplitAndReportsIncomplete()
@@ -118,7 +118,7 @@ namespace Toeristenscraper.Tests.Scraper
             Assert.Equal("T-NE", maxDepthTiles[0].Name);
         }
 
-        // een tegel die één keer faalt, wordt opnieuw geprobeerd en telt dan gewoon mee
+        // UT-06: "Een mislukte tegel wordt één keer opnieuw geprobeerd, en daarna gemeld zonder dat de rest stopt"
         [Fact]
         [Trait("Testcase", "UT-06")]
         public async Task UT06_TileFailsOnce_RetriedAndSucceeds()
@@ -139,7 +139,6 @@ namespace Toeristenscraper.Tests.Scraper
             Assert.Empty(failedTiles);
         }
 
-        // een tegel die twee keer faalt, wordt als mislukt gemeld en de andere tegels gaan gewoon door (NFR-06)
         [Fact]
         [Trait("Testcase", "UT-06")]
         public async Task UT06_TileFailsTwice_ReportedAndOtherTilesContinue()
@@ -164,7 +163,7 @@ namespace Toeristenscraper.Tests.Scraper
             Assert.Equal(3, accommodations.Count); // de andere drie kwadranten zijn gewoon verwerkt
         }
 
-        // een 404 wordt niet opnieuw geprobeerd maar doorgegeven, zodat het platform stopt
+        // UT-06: "Een 404 of een open circuit wordt niet opnieuw geprobeerd en stopt het platform."
         [Fact]
         [Trait("Testcase", "UT-06")]
         public async Task UT06_NotFound_StopsDiscovery()
@@ -182,7 +181,6 @@ namespace Toeristenscraper.Tests.Scraper
             Assert.Single(source.SearchedTiles); // geen herhaling
         }
 
-        // een open circuit breaker wordt doorgegeven, zodat het platform stopt
         [Fact]
         [Trait("Testcase", "UT-06")]
         public async Task UT06_OpenCircuitBreaker_StopsDiscovery()

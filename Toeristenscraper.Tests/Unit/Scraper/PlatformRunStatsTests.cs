@@ -1,11 +1,9 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Text;
+﻿using Toeristenscraper.Scraper.Models;
 using Microsoft.Extensions.Logging;
 using Toeristenscraper.Scraper.Reporting;
 using Toeristenscraper.Tests.Fakes;
 
-namespace Toeristenscraper.Tests.Scraper
+namespace Toeristenscraper.Tests.Unit.Scraper
 {
     public class PlatformRunStatsTests
     {
@@ -19,11 +17,38 @@ namespace Toeristenscraper.Tests.Scraper
             }
         }
 
+        // UT-08: "Een veld dat bij 100 of meer listings nooit gevuld is, geeft een waarschuwing."
+        // 100 listings via CountRetrievedFields zoals de scraper ze telt. alles gevuld behalve de prijs, dus alleen een waarschuwing voor TotalPrice
+        [Fact]
+        [Trait("Testcase", "UT-08")]
+        public void UT08_ListingsWithoutPrice_WarnsOnlyForTotalPrice()
+        {
+            // arrange
+            PlatformRunStats stats = new PlatformRunStats { PlatformName = "Testsource" };
+            ListLogger logger = new ListLogger();
+            List<MonitoredField> monitoredFields = new List<MonitoredField> { MonitoredField.Title, MonitoredField.Coordinates, MonitoredField.Availability, MonitoredField.Rooms, MonitoredField.TotalPrice };
+            DiscoveredAccommodation listing = new DiscoveredAccommodation { SourceId = "1", Title = "Testlisting", Latitude = 50.85, Longitude = 5.69 };
+            AccommodationDetails details = new AccommodationDetails { Rooms = new List<RoomDetails> { new RoomDetails { TotalPrice = null } } };
+            List<Availability> availability = new List<Availability> { new Availability { AvailabilityDate = new DateOnly(2026, 12, 28), IsAvailable = true } };
+
+            for (int i = 0; i < 100; i++)
+            {
+                stats.CountRetrievedFields(listing, details, availability);
+            }
+
+            // act
+            stats.CheckFieldFillRates(logger, monitoredFields);
+
+            // assert
+            Assert.Single(logger.Messages);
+            Assert.Contains("TotalPrice", logger.Messages[0]);
+        }
+
         // UT-08: "Bij 99 listings, of als het veld minstens één keer gevuld is, komt er geen waarschuwing."
         // 99 listings is net onder de grens van 100, dus geen waarschuwing, ook al is het veld nooit gevuld
         [Fact]
         [Trait("Testcase", "UT-08")]
-        public void UT08_99OutOf100ListingsNeverFilled_NoWarningYet()
+        public void UT08_99ListingsNeverFilled_NoWarningYet()
         {
             // arrange
             ListLogger logger = new ListLogger();
@@ -132,9 +157,13 @@ namespace Toeristenscraper.Tests.Scraper
             ListLogger logger = new ListLogger();
             List<MonitoredField> monitoredFields = Enum.GetValues<MonitoredField>().ToList(); // alle velden uit MonitoredField.cs velden worden gecontroleerd in deze test
 
-            foreach (MonitoredField field in monitoredFields)
+            for (int i = 0; i < 100; i++) // 100 listings, bij elke listing zijn alle velden leeg
             {
-                CountListingField(stats, field, 100, 0); // 100 listingversies, waarbij 0 keer een waarde is gevonden
+                stats.CheckedListingsCount += 1;
+                foreach (MonitoredField field in monitoredFields)
+                {
+                    stats.CountField(field, false);
+                }
             }
 
             // act
@@ -142,7 +171,7 @@ namespace Toeristenscraper.Tests.Scraper
 
             // assert
             Assert.Equal(monitoredFields.Count, logger.Messages.Count); // er moet voor elke MonitoredField veld een warning level logregel zijn
-            foreach (var field in monitoredFields)
+            foreach (MonitoredField field in monitoredFields)
             {
                 Assert.Contains(logger.Messages, m => m.Contains(field.ToString())); // controleren dat elke logregel ook de veldnaam benoemt
             }

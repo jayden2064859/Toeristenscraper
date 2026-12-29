@@ -2,7 +2,7 @@
 using Toeristenscraper.Scraper.Models;
 using Toeristenscraper.Scraper.Parsing.Booking;
 
-namespace Toeristenscraper.Tests.Parsing
+namespace Toeristenscraper.Tests.Unit.Parsing
 {
     public class FullSearchParserTests
     {
