@@ -110,12 +110,17 @@
             }
             <div class="collapse" id="metadata">
                 <div class="small text-muted border-top mt-3 pt-2">
-                    Gebaseerd op scrapedagen @Model.FormatDate(Model.Metadata!.FirstScrapingDate) t/m @Model.FormatDate(Model.Metadata.LastScrapingDate),
-                    @Model.ObservationOffsetText.
-                    @if (Model.Metadata.Filter.InsightType == InsightType.ForwardBookings)
-                    {
-                        <text>Vooruitboekingen met peildatum @Model.FormatDate(Model.Metadata.Filter.ReferenceDate).</text>
+                    @{
+                        InsightFilter usedFilter = Model.Metadata!.Filter;
+                        string insightText = usedFilter.InsightType == InsightType.ForwardBookings ? "vooruitboekingen met peildatum " + Model.FormatDate(usedFilter.ReferenceDate) : "gerealiseerde bezetting";
+                        string platformText = Model.Platforms.FirstOrDefault(p => p.PlatformId == usedFilter.PlatformId)?.PlatformName ?? "alle platforms";
+                        string levelText = usedFilter.RegionLevel == RegionLevel.City ? "woonplaats" : usedFilter.RegionLevel == RegionLevel.Municipality ? "gemeente" : "provincie";
+                        string regionText = usedFilter.RegionName != null ? levelText + " " + RegionKey.GetFullRegionNameForUI(usedFilter.RegionName) : "alle gebieden";
+                        string groupByText = usedFilter.GroupByRegionLevel == RegionLevel.City ? "woonplaats" : usedFilter.GroupByRegionLevel == RegionLevel.Municipality ? "gemeente" : "provincie";
                     }
+                    Filters: @insightText, @platformText, @regionText, opgedeeld per @groupByText, nachten @Model.FormatDate(usedFilter.FromDate) t/m @Model.FormatDate(usedFilter.ToDate).<br />
+                    Gebaseerd op scrapedagen @Model.FormatDate(Model.Metadata.FirstScrapingDate) t/m @Model.FormatDate(Model.Metadata.LastScrapingDate),
+                    @Model.ObservationOffsetText.
                     Berekend op @Model.FormatDateTime(Model.Metadata.CalculatedAt), applicatieversie @Model.Metadata.ApplicationVersion.
                 </div>
             </div>

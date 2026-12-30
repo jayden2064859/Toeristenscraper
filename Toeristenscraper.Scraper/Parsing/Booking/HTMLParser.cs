@@ -53,6 +53,10 @@ namespace Toeristenscraper.Scraper.Parsing.Booking
 
                     BedInfo beds = ParseBeds(root, room);
 
+                    // Booking.com geeft 0 als de oppervlakte of het aantal gasten onbekend is, dan blijft het veld leeg
+                    decimal? roomSize = GetJsonElementHelper.Get(room, "roomSizeM2")?.GetDecimal();
+                    int? maxGuests = GetJsonElementHelper.Get(room, "occupancy", "maxGuests")?.GetInt32();
+
                     // een kamer zonder aanbieding is op de zoekdatums niet beschikbaar, de prijs blijft dan null
                     PriceInfo price = new PriceInfo(null, null, null);
                     List<string> roomAmenities = new List<string>();
@@ -66,8 +70,8 @@ namespace Toeristenscraper.Scraper.Parsing.Booking
                     {
                         SourceRoomId = roomId,
                         RoomType = GetJsonElementHelper.Get(room, "translations", "name")?.GetString(),
-                        RoomSize = GetJsonElementHelper.Get(room, "roomSizeM2")?.GetDecimal(),
-                        MaxCapacity = GetJsonElementHelper.Get(room, "occupancy", "maxGuests")?.GetInt32(),
+                        RoomSize = roomSize > 0 ? roomSize : null,
+                        MaxCapacity = maxGuests > 0 ? maxGuests : null,
                         BedCount = beds.BedCount,
                         BedType = beds.BedType,
                         TotalPrice = price.TotalPrice,

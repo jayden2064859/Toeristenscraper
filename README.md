@@ -71,7 +71,7 @@ De integratietest (IT-08) gebruikt de lokale database uit stap 1 en de user secr
 ## Configuratie
 | Sectie in appsettings.json | Inhoud |
 |---|---|
-| Scraper:Areas | Te doorzoeken gebieden als bounding box. In productie de 30 gemeenten met de hoogste opbrengst aan toeristenbelasting (CBS, 2025) |
+| Scraper:Areas | Te doorzoeken gebieden als bounding box. In productie de 30 gemeenten met de hoogste opbrengst aan toeristenbelasting in 2025 (CBS, 2026) |
 | Scraper:SearchParameters | Zoekopdracht voor de prijzen: aankomst (scrapedatum + CheckInOffsetDays), aantal nachten en volwassenen |
 | Scraper:Booking, Scraper:Airbnb | BaseUrl, MaxDepth, RequestDelayMs, en bij Airbnb de ApiKey en de StaysPdpSectionsHash |
 | Scraper:Resilience | Retries, circuit breaker, time-out en cooldowns |
@@ -120,13 +120,13 @@ Get-Content log.json | ForEach-Object { ($_ | ConvertFrom-Json).'@m' } | Select-
 `journalctl -u toeristenscraper` toont alleen de logs sinds de laatste keer dat de VM is opgestart.
 
 ## Aandachtspunten
-- **Persisted query van Airbnb.** Verloopt de hash, dan vernieuwt de scraper hem met Playwright. Past de nieuwe versie van de query niet bij de template, dan stopt Airbnb met een Error waarin de nieuwe hash staat. De template moet dan handmatig worden bijgewerkt (zie het overdrachtsdocument).
+- **Persisted query van Airbnb.** Verloopt de hash, dan vernieuwt de scraper hem met Playwright. Past de nieuwe versie van de query niet bij de template, dan stopt Airbnb met een Error waarin de nieuwe hash staat. De template moet dan handmatig worden bijgewerkt (zie de technische documentatie).
 - **Eén scrape per listing per dag.** Een tweede run op dezelfde dag slaat listings over die al zijn opgeslagen.
 - **Gebieden.** De scraper doorzoekt alleen de gebieden die in `Scraper:Areas` staan. In productie zijn dat de 30 gemeenten met de hoogste opbrengst aan toeristenbelasting. Elk ander gebied werkt ook: voeg de bounding box toe aan de configuratie.
-- 
+
 ## Meer informatie
 | Document | Inhoud |
 |---|---|
 | Ontwerpdocument v5 | Requirements (FO), architectuur, datamodel en ontwerpkeuzes (TO) |
-| Overdrachtsdocument | Werking van een run, foutafhandeling, beperkingen en beheer |
+| Technische documentatie | Werking van een run, foutafhandeling, beperkingen en beheer |
 | Testplan en testrapport | Teststrategie, testcases en resultaten |
