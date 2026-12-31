@@ -209,6 +209,7 @@ namespace Toeristenscraper.Web.Pages
             if (Filter.RegionName != null && !boundaries.ContainsKey(Filter.RegionName))
             {
                 Filter.RegionName = null;
+                ModelState.Remove("Filter.RegionName"); 
             }
             foreach (string regionName in boundaries.Keys.OrderBy(k => k))
             {
@@ -218,6 +219,7 @@ namespace Toeristenscraper.Web.Pages
             if (Filter.GroupByRegionLevel > Filter.RegionLevel)
             {
                 Filter.GroupByRegionLevel = Filter.RegionLevel;
+                ModelState.Remove("Filter.GroupByRegionLevel"); 
             }
             foreach (RegionLevel level in Enum.GetValues<RegionLevel>())
             {
@@ -226,6 +228,7 @@ namespace Toeristenscraper.Web.Pages
                     GroupByOptions.Add(new SelectListItem(GetRegionLevelName(level), ((int)level).ToString()));
                 }
             }
+
         }
 
         // dagtellingen voor de gekozen filters, bewaard tot er een nieuwe scrapedag is, zodat teruggaan naar een eerder bekeken inzicht direct is

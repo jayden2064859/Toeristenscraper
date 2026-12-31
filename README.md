@@ -26,7 +26,9 @@ De database is PostgreSQL 17 met TimescaleDB en PostGIS, in een Docker-container
 | Configuration, Models, Exceptions | Optionklassen, dataobjecten en eigen exceptions |
 
 ## Lokaal starten
-Vereist: .NET 10 SDK, Docker Desktop en PowerShell.
+Vereist: .NET 10 SDK, de tool dotnet-ef (`dotnet tool install --global dotnet-ef`), Docker Desktop en Windows PowerShell.
+
+Vervang `<wachtwoord>` in alle onderstaande commands door het wachtwoord uit `.env`.
 
 1. Maak in de root een bestand `.env` aan met `POSTGRES_PASSWORD=<wachtwoord>` en start de database (poort 5433):
    ```
@@ -37,21 +39,22 @@ Vereist: .NET 10 SDK, Docker Desktop en PowerShell.
    dotnet user-secrets set "ConnectionStrings:ToeristenDb" "Host=localhost;Port=5433;Database=toeristenscraper;Username=postgres;Password=<wachtwoord>" --project Toeristenscraper.Scraper
    dotnet user-secrets set "ConnectionStrings:ToeristenDb" "Host=localhost;Port=5433;Database=toeristenscraper;Username=postgres;Password=<wachtwoord>" --project Toeristenscraper.Web
    ```
-3. Pas de migraties toe. Die maken ook de extensies PostGIS en TimescaleDB aan:
+3. Build de solution en installeer Chromium voor Playwright. Dat is nodig voor het aws-waf-token van Booking.com en de hash van Airbnb. De build moet vóór de migraties, omdat `dotnet ef` de gebouwde projecten gebruikt:
+   ```
+   dotnet build
+   powershell -ExecutionPolicy Bypass -File Toeristenscraper.Scraper/bin/Debug/net10.0/playwright.ps1 install chromium
+   ```
+4. Pas de migraties toe. Die maken ook de extensies PostGIS en TimescaleDB aan:
    ```
    dotnet ef database update --project Toeristenscraper.Data --startup-project Toeristenscraper.Scraper
    ```
-4. Importeer de woonplaatsgrenzen (BAG, PDOK) in de tabel `ref_locality_boundary`. Deze tabel komt niet uit de migraties:
+   De melding `HostAbortedException` hoort bij `dotnet ef`. De migraties zijn gelukt als de laatste regel `Done.` is.
+5. Importeer de woonplaatsgrenzen (BAG, PDOK) in de tabel `ref_locality_boundary`. Deze tabel komt niet uit de migraties:
    ```
    docker run --rm ghcr.io/osgeo/gdal:ubuntu-small-latest ogr2ogr -f PostgreSQL "PG:host=host.docker.internal port=5433 dbname=toeristenscraper user=postgres password=<wachtwoord>" "OAPIF:https://api.pdok.nl/kadaster/bag/ogc/v2" -dialect OGRSQL -sql "SELECT woonplaats AS city, bronhouder_naam AS municipality, provincie_naam AS province FROM woonplaats WHERE status = 'Woonplaats aangewezen'" -nln ref_locality_boundary -t_srs EPSG:4326 -nlt MULTIPOLYGON -lco GEOMETRY_NAME=geom -overwrite
    ```
-   De tabel bevat daarna ongeveer 2500 woonplaatsen. Voer de import bij voorkeur jaarlijks opnieuw uit, omdat gemeentelijke herindelingen meestal op 1 januari ingaan.
-5. Bouw de oplossing en installeer Chromium voor Playwright. Dat is nodig voor het aws-waf-token van Booking.com en de hash van Airbnb:
-   ```
-   dotnet build
-   pwsh Toeristenscraper.Scraper/bin/Debug/net10.0/playwright.ps1 install chromium
-   ```
-6. Start de scraper. In Development start direct een run, in een klein testgebied (`appsettings.Development.json`):
+   De import duurt een paar minuten en toont niets als hij gelukt is. De tabel bevat daarna ongeveer 2500 woonplaatsen. Voer de import bij voorkeur jaarlijks opnieuw uit, omdat gemeentelijke herindelingen meestal op 1 januari ingaan.
+6. Start de scraper. In Development start direct een run, in een klein testgebied (`appsettings.Development.json`). De run duurt minder dan een minuut, daarna stop je de scraper met Ctrl+C:
    ```
    dotnet run --project Toeristenscraper.Scraper
    ```
